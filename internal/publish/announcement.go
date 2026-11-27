@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: ISC
+
+package publish
+
+import (
+	"context"
+	"slices"
+
+	"git-nostr/internal/relay"
+
+	"fiatjaf.com/nostr"
+	"fiatjaf.com/nostr/nip34"
+)
+
+// Announcement publishes a repository draft, preserving tags outside the edited fields.
+func Announcement(ctx context.Context, client relay.Client, signer nostr.Signer, repo nip34.Repository) error {
+	event := repo.ToEvent()
+	editable := []string{"name", "description", "web", "clone"}
+	tags := slices.DeleteFunc(slices.Clone(repo.Tags), func(tag nostr.Tag) bool {
+		return len(tag) > 0 && slices.Contains(editable, tag[0])
+	})
+	for _, tag := range event.Tags {
+		if !tags.Has(tag[0]) {
+			tags = append(tags, tag)
+		}
+	}
+	event.Tags = tags
+	event.CreatedAt = max(event.CreatedAt, repo.CreatedAt+1)
+	_, _, err := client.Publish(ctx, signer, event)
+	return err
+}

@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: ISC
+
+package publish
+
+import (
+	"context"
+	"fmt"
+
+	"fiatjaf.com/nostr"
+	"fiatjaf.com/nostr/nip34"
+	"git-nostr/internal/relay"
+)
+
+// Revision signs and publishes a PR revision newer than the previously verified revision.
+func Revision(ctx context.Context, signer nostr.Signer, root nostr.Event, address nostr.EntityPointer, repo nip34.Repository, commit, source string, client relay.Client, previous nostr.Timestamp) error {
+	event := nostr.Event{
+		Kind:      nostr.KindGitPullRequestUpdate,
+		CreatedAt: nostr.Now(),
+		Tags: nostr.Tags{
+			{"E", root.ID.Hex()},
+			{"P", root.PubKey.Hex()},
+			{"a", address.AsTagReference()},
+			{"p", address.PublicKey.Hex()},
+			{"c", commit},
+			{"clone", source},
+		},
+	}
+	if repo.EarliestUniqueCommitID != "" {
+		event.Tags = append(event.Tags, nostr.Tag{"r", repo.EarliestUniqueCommitID})
+	}
+	if previous >= event.CreatedAt {
+		event.CreatedAt = previous + 1
+	}
+	publisher := client.WithRelays(repo.Relays)
+	signed, _, err := publisher.Publish(ctx, signer, event)
+	if err != nil {
+		return fmt.Errorf("publish revision %s: %w", signed.ID.Hex(), err)
+	}
+	return nil
+}

@@ -1,0 +1,222 @@
+// SPDX-License-Identifier: ISC
+
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"reflect"
+	"slices"
+	"strings"
+
+	"fiatjaf.com/nostr"
+	"github.com/spf13/cobra"
+
+	"git-nostr/internal/git"
+	"git-nostr/internal/hosting"
+	"git-nostr/internal/metadata"
+	"git-nostr/internal/publish"
+	"git-nostr/internal/relay"
+	"git-nostr/internal/resolve"
+	"git-nostr/internal/signing"
+)
+
+func newForkCommand() *cobra.Command {
+	var destination string
+	var interactive bool
+	cmd := &cobra.Command{
+		Use:   "fork [repository-id]",
+		Short: "Create or attach a personal fork",
+		Args:  cobra.MaximumNArgs(1),
+		RunE: withClient(func(cmd *cobra.Command, args []string, client relay.Client) error {
+			var id string
+			if len(args) > 0 {
+				id = args[0]
+			}
+			return fork(cmd.Context(), client, id, destination, interactive, cmd.OutOrStdout())
+		}),
+	}
+	cmd.Flags().StringVar(&destination, "hosting", "", "repository host")
+	cmd.Flags().BoolVarP(&interactive, "interactive", "i", false, "edit fork metadata before publishing")
+	return cmd
+}
+
+func fork(ctx context.Context, client relay.Client, id, override string, interactive bool, out io.Writer) error {
+	remotes, err := git.Remotes(ctx, "")
+	if err != nil {
+		return err
+	}
+
+	if !slices.Contains(remotes, "origin") {
+		return errors.New("git nostr fork requires an origin remote")
+	}
+
+	origin, err := git.RemoteURL(ctx, "", "origin")
+	if err != nil {
+		return err
+	}
+
+	configured := slices.Contains(remotes, "upstream")
+	source := origin
+	if configured {
+		source, err = git.RemoteURL(ctx, "", "upstream")
+		if err != nil {
+			return err
+		}
+	}
+
+	name, relationship, err := forkIdentity(ctx, source, id)
+	if err != nil {
+		return err
+	}
+
+	if err := metadata.ValidateRepositoryName(name); err != nil {
+		return err
+	}
+
+	signer, err := signing.Load(ctx)
+	if err != nil {
+		return err
+	}
+
+	owner, err := signer.GetPublicKey(ctx)
+	if err != nil {
+		return err
+	}
+	address := nostr.EntityPointer{
+		Kind:      nostr.KindRepositoryAnnouncement,
+		PublicKey: owner, Identifier: name,
+	}
+	if relationship[1] == address.AsTagReference() {
+		return errors.New("fork would reuse the upstream Nostr repository address")
+	}
+
+	repo, err := resolve.AnnouncementAtAddress(ctx, address, client)
+	creating := errors.Is(err, resolve.ErrAnnouncementNotFound)
+	if err != nil && !creating {
+		return fmt.Errorf("check fork announcement address: %w", err)
+	}
+
+	forkURL := resolve.RepositoryURL(address)
+	var provider hosting.Provider
+	if creating {
+		if configured {
+			return errors.New("cannot create a fork while upstream is already configured")
+		}
+		provider, err = hosting.Resolve(ctx, override, signer, client)
+		if err != nil {
+			return err
+		}
+		repo, err = provider.Repository(name)
+		if err != nil {
+			return err
+		}
+		repo.Tags = append(repo.Tags, relationship)
+	} else {
+		link := repo.Tags.Find("u")
+		if len(link) < 2 || link[1] != relationship[1] {
+			return errors.New("an existing announcement at the fork address has a different upstream")
+		}
+		if configured {
+			pointer, err := resolve.RepositoryAddress(ctx, origin)
+			if err != nil || pointer.AsTagReference() != address.AsTagReference() {
+				return errors.New("cannot attach the existing fork while upstream is already configured")
+			}
+			forkURL = origin
+		}
+	}
+
+	draft := repo
+	if interactive {
+		draft, err = metadata.Edit(ctx, repo)
+		if err != nil {
+			return err
+		}
+	}
+
+	var branch string
+	if creating {
+		branch, err = seedFork(ctx, provider, name, repo.Clone[0])
+		if err != nil {
+			return err
+		}
+	}
+
+	if creating || !reflect.DeepEqual(draft, repo) {
+		if err := publish.Announcement(ctx, client, signer, draft); err != nil {
+			if creating {
+				return fmt.Errorf("seeded hosted fork at %s but could not publish its announcement: %w", repo.Clone[0], err)
+			}
+			return fmt.Errorf("update fork announcement: %w", err)
+		}
+	}
+
+	if !configured {
+		if err := configureRemotes(ctx, forkURL); err != nil {
+			return err
+		}
+	}
+
+	if creating {
+		fmt.Fprintf(out, "Published %s to %s\n", branch, forkURL)
+	} else {
+		fmt.Fprintf(out, "Using existing fork %s\n", forkURL)
+	}
+
+	return nil
+}
+
+func seedFork(ctx context.Context, provider hosting.Provider, id, gitURL string) (string, error) {
+	ref, tip, err := git.FetchDefaultBranch(ctx, "origin")
+	if err != nil {
+		return "", err
+	}
+
+	branch := strings.TrimPrefix(ref, "refs/heads/")
+	if err := provider.Provision(ctx, id, branch); err != nil {
+		return "", err
+	}
+
+	if err := git.PushBranch(ctx, gitURL, tip, ref); err != nil {
+		return "", fmt.Errorf("created hosted fork at %s but could not seed %s: %w", gitURL, branch, err)
+	}
+
+	return branch, nil
+}
+
+func configureRemotes(ctx context.Context, forkURL string) error {
+	if err := git.RenameRemote(ctx, "", "origin", "upstream"); err != nil {
+		return fmt.Errorf("fork announced at %s; rename origin to upstream: %w", forkURL, err)
+	}
+	if err := git.AddRemote(ctx, "", "origin", forkURL); err != nil {
+		return fmt.Errorf("fork announced at %s; add origin: %w", forkURL, err)
+	}
+	if err := git.ConfigSet(ctx, "remote.pushDefault", "origin"); err != nil {
+		return fmt.Errorf("fork announced at %s; set default push remote: %w", forkURL, err)
+	}
+	return nil
+}
+
+func forkIdentity(ctx context.Context, source, id string) (string, nostr.Tag, error) {
+	address, err := resolve.RepositoryAddress(ctx, source)
+	if err == nil {
+		if id == "" {
+			id = address.Identifier
+		}
+		link := nostr.Tag{"u", address.AsTagReference()}
+		if len(address.Relays) > 0 {
+			link = append(link, address.Relays[0])
+		}
+		return id, link, nil
+	}
+
+	if id == "" {
+		return "", nil, errors.New("repository-id is required when the original origin does not resolve to a Nostr repository")
+	}
+	if err := validateFetchURL(source); err != nil {
+		return "", nil, err
+	}
+	return id, nostr.Tag{"u", source}, nil
+}
