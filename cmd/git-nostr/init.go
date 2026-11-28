@@ -22,34 +22,53 @@ import (
 	"git-nostr.dev/internal/signing"
 )
 
-func newInitCommand() *cobra.Command {
-	var interactive bool
-	var pushURL string
-	cmd := &cobra.Command{
-		Use:   "init (<repository-id> | --push-url <url>)",
-		Short: "Announce an existing repository or configure local pushes",
-		Args: func(cmd *cobra.Command, args []string) error {
-			if !cmd.Flags().Changed("push-url") {
-				return cobra.ExactArgs(1)(cmd, args)
-			}
-			if pushURL == "" || interactive {
-				return errors.New("--push-url requires a URL and cannot be combined with --interactive")
-			}
-			return cobra.NoArgs(cmd, args)
-		},
-		RunE: withClient(func(cmd *cobra.Command, args []string, client relay.Client) error {
-			if pushURL != "" {
-				return configurePush(cmd.Context(), client, pushURL)
-			}
-			return migrate(cmd.Context(), client, args[0], interactive)
-		}),
-	}
-	cmd.Flags().BoolVarP(&interactive, "interactive", "i", false, "edit repository metadata before publishing")
-	cmd.Flags().StringVar(&pushURL, "push-url", "", "configure the local push URL for a Nostr origin")
-	return cmd
+var initCmd = &cobra.Command{
+	Use:   "init (<repository-id> | --push-url <url>)",
+	Short: "Announce an existing repository or configure local pushes",
+	Args: func(cmd *cobra.Command, args []string) error {
+		if !cmd.Flags().Changed("push-url") {
+			return cobra.ExactArgs(1)(cmd, args)
+		}
+		pushURL, err := cmd.Flags().GetString("push-url")
+		if err != nil {
+			return err
+		}
+		interactive, err := cmd.Flags().GetBool("interactive")
+		if err != nil {
+			return err
+		}
+		if pushURL == "" || interactive {
+			return errors.New("--push-url requires a URL and cannot be combined with --interactive")
+		}
+		return cobra.NoArgs(cmd, args)
+	},
+	RunE: withClient(initRepository),
 }
 
-func migrate(ctx context.Context, client relay.Client, id string, interactive bool) error {
+func init() {
+	initCmd.Flags().BoolP("interactive", "i", false, "edit repository metadata before publishing")
+	initCmd.Flags().String("push-url", "", "configure the local push URL for a Nostr origin")
+	mainCmd.AddCommand(initCmd)
+}
+
+func initRepository(cmd *cobra.Command, args []string, client relay.Client) error {
+	pushURL, err := cmd.Flags().GetString("push-url")
+	if err != nil {
+		return err
+	}
+
+	ctx := cmd.Context()
+
+	if pushURL != "" {
+		return configurePush(ctx, client, pushURL)
+	}
+
+	interactive, err := cmd.Flags().GetBool("interactive")
+	if err != nil {
+		return err
+	}
+
+	id := args[0]
 	if err := metadata.ValidateRepositoryName(id); err != nil {
 		return err
 	}

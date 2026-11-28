@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 
 	"github.com/spf13/cobra"
 
@@ -17,22 +16,21 @@ import (
 	"git-nostr.dev/internal/signing"
 )
 
-func newPROpenCommand() *cobra.Command {
-	return &cobra.Command{
-		Use:   "open [destination]",
-		Short: "Open a pull request from the current branch",
-		Args:  cobra.MaximumNArgs(1),
-		RunE: withClient(func(cmd *cobra.Command, args []string, client relay.Client) error {
-			destination := "upstream"
-			if len(args) == 1 {
-				destination = args[0]
-			}
-			return open(cmd.Context(), client, destination, cmd.OutOrStdout())
-		}),
-	}
+var prOpenCmd = &cobra.Command{
+	Use:   "open [destination]",
+	Short: "Open a pull request from the current branch",
+	Args:  cobra.MaximumNArgs(1),
+	RunE:  withClient(prOpen),
 }
 
-func open(ctx context.Context, client relay.Client, destination string, out io.Writer) error {
+func prOpen(cmd *cobra.Command, args []string, client relay.Client) error {
+	destination := "upstream"
+	if len(args) == 1 {
+		destination = args[0]
+	}
+	ctx := cmd.Context()
+	out := cmd.OutOrStdout()
+
 	branch, commit, subject, err := git.CurrentBranchTip(ctx)
 	if err != nil {
 		return err

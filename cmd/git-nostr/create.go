@@ -3,7 +3,6 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"os"
 
@@ -19,28 +18,38 @@ import (
 	"git-nostr.dev/internal/signing"
 )
 
-func newCreateCommand() *cobra.Command {
-	var destination string
-	var interactive bool
-	cmd := &cobra.Command{
-		Use:   "create <repository-id> [directory]",
-		Short: "Create and announce a repository",
-		Args:  cobra.RangeArgs(1, 2),
-		RunE: withClient(func(cmd *cobra.Command, args []string, client relay.Client) error {
-			id := args[0]
-			directory := id
-			if len(args) == 2 {
-				directory = args[1]
-			}
-			return create(cmd.Context(), client, id, directory, destination, interactive)
-		}),
-	}
-	cmd.Flags().StringVar(&destination, "hosting", "", "repository host")
-	cmd.Flags().BoolVarP(&interactive, "interactive", "i", false, "edit repository metadata before publishing")
-	return cmd
+var createCmd = &cobra.Command{
+	Use:   "create <repository-id> [directory]",
+	Short: "Create and announce a repository",
+	Args:  cobra.RangeArgs(1, 2),
+	RunE:  withClient(create),
 }
 
-func create(ctx context.Context, client relay.Client, id, directory, override string, interactive bool) error {
+func init() {
+	createCmd.Flags().String("hosting", "", "repository host")
+	createCmd.Flags().BoolP("interactive", "i", false, "edit repository metadata before publishing")
+	mainCmd.AddCommand(createCmd)
+}
+
+func create(cmd *cobra.Command, args []string, client relay.Client) error {
+	override, err := cmd.Flags().GetString("hosting")
+	if err != nil {
+		return err
+	}
+
+	interactive, err := cmd.Flags().GetBool("interactive")
+	if err != nil {
+		return err
+	}
+
+	id := args[0]
+	directory := id
+	if len(args) == 2 {
+		directory = args[1]
+	}
+
+	ctx := cmd.Context()
+
 	if err := metadata.ValidateRepositoryName(id); err != nil {
 		return err
 	}

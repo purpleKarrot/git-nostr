@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 
 	"git-nostr.dev/internal/git"
 	"git-nostr.dev/internal/publish"
@@ -20,21 +19,25 @@ import (
 
 var errPRAlreadyCurrent = errors.New("PR already points to this commit")
 
-func newPRUpdateCommand() *cobra.Command {
-	var force bool
-	cmd := &cobra.Command{
-		Use:   "update",
-		Short: "Publish the current branch to its associated pull requests",
-		Args:  cobra.NoArgs,
-		RunE: withClient(func(cmd *cobra.Command, _ []string, client relay.Client) error {
-			return update(cmd.Context(), client, force, cmd.OutOrStdout())
-		}),
-	}
-	cmd.Flags().BoolVar(&force, "force", false, "allow a non-fast-forward PR update")
-	return cmd
+var prUpdateCmd = &cobra.Command{
+	Use:   "update",
+	Short: "Publish the current branch to its associated pull requests",
+	Args:  cobra.NoArgs,
+	RunE:  withClient(prUpdate),
 }
 
-func update(ctx context.Context, client relay.Client, force bool, out io.Writer) error {
+func init() {
+	prUpdateCmd.Flags().Bool("force", false, "allow a non-fast-forward PR update")
+}
+
+func prUpdate(cmd *cobra.Command, _ []string, client relay.Client) error {
+	force, err := cmd.Flags().GetBool("force")
+	if err != nil {
+		return err
+	}
+	ctx := cmd.Context()
+	out := cmd.OutOrStdout()
+
 	branch, commit, _, err := git.CurrentBranchTip(ctx)
 	if err != nil {
 		return err

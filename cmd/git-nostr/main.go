@@ -15,27 +15,20 @@ import (
 	"github.com/spf13/cobra"
 )
 
+var mainCmd = &cobra.Command{
+	Use:               "git-nostr",
+	Short:             "Work with Nostr repositories",
+	SilenceUsage:      true,
+	SilenceErrors:     true,
+	CompletionOptions: cobra.CompletionOptions{HiddenDefaultCmd: true},
+	Annotations: map[string]string{
+		cobra.CommandDisplayNameAnnotation: "git nostr",
+	},
+}
+
 func main() {
-	root := &cobra.Command{
-		Use:           "git-nostr",
-		Short:         "Work with Nostr repositories",
-		SilenceUsage:  true,
-		SilenceErrors: true,
-		Annotations:   map[string]string{cobra.CommandDisplayNameAnnotation: "git nostr"},
-	}
-	root.CompletionOptions.HiddenDefaultCmd = true
-	root.AddCommand(
-		newAmCommand(),
-		newAnnounceCommand(),
-		newCreateCommand(),
-		newForkCommand(),
-		newInitCommand(),
-		newLoginCommand(),
-		newPRCommand(),
-		newSendPatchCommand(),
-	)
-	root.SetArgs(normalizePatchCount(os.Args[1:]))
-	if err := root.Execute(); err != nil {
+	mainCmd.SetArgs(normalizePatchCount(os.Args[1:]))
+	if err := mainCmd.Execute(); err != nil {
 		if status, ok := errors.AsType[*exec.ExitError](err); ok {
 			if err != status {
 				fmt.Fprintln(os.Stderr, err)

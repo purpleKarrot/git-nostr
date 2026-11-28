@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"reflect"
 	"slices"
 	"strings"
@@ -23,27 +22,38 @@ import (
 	"git-nostr.dev/internal/signing"
 )
 
-func newForkCommand() *cobra.Command {
-	var destination string
-	var interactive bool
-	cmd := &cobra.Command{
-		Use:   "fork [repository-id]",
-		Short: "Create or attach a personal fork",
-		Args:  cobra.MaximumNArgs(1),
-		RunE: withClient(func(cmd *cobra.Command, args []string, client relay.Client) error {
-			var id string
-			if len(args) > 0 {
-				id = args[0]
-			}
-			return fork(cmd.Context(), client, id, destination, interactive, cmd.OutOrStdout())
-		}),
-	}
-	cmd.Flags().StringVar(&destination, "hosting", "", "repository host")
-	cmd.Flags().BoolVarP(&interactive, "interactive", "i", false, "edit fork metadata before publishing")
-	return cmd
+var forkCmd = &cobra.Command{
+	Use:   "fork [repository-id]",
+	Short: "Create or attach a personal fork",
+	Args:  cobra.MaximumNArgs(1),
+	RunE:  withClient(fork),
 }
 
-func fork(ctx context.Context, client relay.Client, id, override string, interactive bool, out io.Writer) error {
+func init() {
+	forkCmd.Flags().String("hosting", "", "repository host")
+	forkCmd.Flags().BoolP("interactive", "i", false, "edit fork metadata before publishing")
+	mainCmd.AddCommand(forkCmd)
+}
+
+func fork(cmd *cobra.Command, args []string, client relay.Client) error {
+	override, err := cmd.Flags().GetString("hosting")
+	if err != nil {
+		return err
+	}
+
+	interactive, err := cmd.Flags().GetBool("interactive")
+	if err != nil {
+		return err
+	}
+
+	var id string
+	if len(args) > 0 {
+		id = args[0]
+	}
+
+	ctx := cmd.Context()
+	out := cmd.OutOrStdout()
+
 	remotes, err := git.Remotes(ctx, "")
 	if err != nil {
 		return err

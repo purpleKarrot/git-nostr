@@ -3,8 +3,6 @@
 package main
 
 import (
-	"context"
-
 	"github.com/spf13/cobra"
 
 	"git-nostr.dev/internal/git"
@@ -12,21 +10,24 @@ import (
 	"git-nostr.dev/internal/resolve"
 )
 
-func newAmCommand() *cobra.Command {
-	return &cobra.Command{
-		Use:   "am <nevent>",
-		Short: "Fetch and apply a patch series",
-		Args:  cobra.ExactArgs(1),
-		RunE: withClient(func(cmd *cobra.Command, args []string, client relay.Client) error {
-			return am(cmd.Context(), client, args[0])
-		}),
-	}
+var amCmd = &cobra.Command{
+	Use:   "am <nevent>",
+	Short: "Fetch and apply a patch series",
+	Args:  cobra.ExactArgs(1),
+	RunE:  withClient(am),
 }
 
-func am(ctx context.Context, client relay.Client, nevent string) error {
-	patches, err := resolve.PatchSeries(ctx, nevent, client)
+func init() {
+	mainCmd.AddCommand(amCmd)
+}
+
+func am(cmd *cobra.Command, args []string, client relay.Client) error {
+	ctx := cmd.Context()
+
+	patches, err := resolve.PatchSeries(ctx, args[0], client)
 	if err != nil {
 		return err
 	}
+
 	return git.ApplyPatches(ctx, patches)
 }

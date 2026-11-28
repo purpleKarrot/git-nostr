@@ -3,7 +3,6 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"slices"
 
@@ -16,25 +15,16 @@ import (
 	"git-nostr.dev/internal/signing"
 )
 
-func newSendPatchCommand() *cobra.Command {
-	var target string
-	cmd := &cobra.Command{
-		Use:   "send-patch (-N | <base>..<tip>)",
-		Short: "Publish commits as a patch series",
-		Args:  cobra.ExactArgs(1),
-		RunE: withClient(func(cmd *cobra.Command, args []string, client relay.Client) error {
-			pointer, err := sendPatch(cmd.Context(), client, target, args[0], func(err error) {
-				fmt.Fprintln(cmd.ErrOrStderr(), err)
-			})
-			if err != nil {
-				return err
-			}
-			_, err = fmt.Fprintln(cmd.OutOrStdout(), pointer)
-			return err
-		}),
-	}
-	cmd.Flags().StringVar(&target, "target", "upstream", "repository to receive the patch series")
-	return cmd
+var sendPatchCmd = &cobra.Command{
+	Use:   "send-patch (-N | <base>..<tip>)",
+	Short: "Publish commits as a patch series",
+	Args:  cobra.ExactArgs(1),
+	RunE:  withClient(sendPatch),
+}
+
+func init() {
+	sendPatchCmd.Flags().String("target", "upstream", "repository to receive the patch series")
+	mainCmd.AddCommand(sendPatchCmd)
 }
 
 func normalizePatchCount(args []string) []string {
@@ -45,10 +35,16 @@ func normalizePatchCount(args []string) []string {
 	return args
 }
 
-func sendPatch(ctx context.Context, client relay.Client, destination, selection string, warn func(error)) (string, error) {
-	patches, err := git.FormatPatches(ctx, selection)
+func sendPatch(cmd *cobra.Command, args []string, client relay.Client) error {
+	destination, err := cmd.Flags().GetString("target")
 	if err != nil {
-		return "", err
+		return err
+	}
+
+	ctx := cmd.Context()
+	patches, err := git.FormatPatches(ctx, args[0])
+	if err != nil {
+		return err
 	}
 
 	lookup := destination
@@ -58,13 +54,21 @@ func sendPatch(ctx context.Context, client relay.Client, destination, selection 
 
 	target, err := resolve.Announcement(ctx, lookup, client)
 	if err != nil {
-		return "", err
+		return err
 	}
 
 	signer, err := signing.Load(ctx)
 	if err != nil {
-		return "", err
+		return err
 	}
 
-	return publish.PatchSeries(ctx, signer, target, client, patches, warn)
+	pointer, err := publish.PatchSeries(ctx, signer, target, client, patches, func(err error) {
+		fmt.Fprintln(cmd.ErrOrStderr(), err)
+	})
+	if err != nil {
+		return err
+	}
+
+	_, err = fmt.Fprintln(cmd.OutOrStdout(), pointer)
+	return err
 }

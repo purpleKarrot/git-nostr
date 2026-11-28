@@ -3,7 +3,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"reflect"
@@ -18,18 +17,20 @@ import (
 	"git-nostr.dev/internal/signing"
 )
 
-func newAnnounceCommand() *cobra.Command {
-	return &cobra.Command{
-		Use:   "announce",
-		Short: "Edit and republish the announcement for origin",
-		Args:  cobra.NoArgs,
-		RunE: withClient(func(cmd *cobra.Command, _ []string, client relay.Client) error {
-			return announce(cmd.Context(), client)
-		}),
-	}
+var announceCmd = &cobra.Command{
+	Use:   "announce",
+	Short: "Edit and republish the announcement for origin",
+	Args:  cobra.NoArgs,
+	RunE:  withClient(announce),
 }
 
-func announce(ctx context.Context, client relay.Client) error {
+func init() {
+	mainCmd.AddCommand(announceCmd)
+}
+
+func announce(cmd *cobra.Command, _ []string, client relay.Client) error {
+	ctx := cmd.Context()
+
 	origin, err := git.RemoteURL(ctx, "", "origin")
 	if err != nil {
 		return fmt.Errorf("read origin: %w", err)
