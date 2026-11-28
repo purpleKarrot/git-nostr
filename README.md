@@ -8,15 +8,26 @@ identity, discovery, and communicating changes.
 
 ## Installation
 
-Install Git and Go. From a checkout of this project, run:
+Install Git and Go, then run:
 
 ```sh
-go install ./cmd/git-nostr ./cmd/git-remote-nostr
+go install git-nostr.dev/cmd/...@latest
 ```
 
 Put Go's binary directory on `PATH`. It is `$GOBIN` when set and otherwise
 defaults to `$(go env GOPATH)/bin`. Git finds both `git nostr` and the
 `git-remote-nostr` helper there.
+
+### Shell completion
+
+To enable completion in Fish, run:
+
+```fish
+git nostr completion fish | source
+```
+
+Add this line to your Fish config to load it in new sessions. For other
+shells, run `git nostr completion -h`.
 
 ## Nostr setup
 

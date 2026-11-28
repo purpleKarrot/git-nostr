@@ -17,7 +17,7 @@ import (
 
 func main() {
 	root := &cobra.Command{
-		Use:           "git-nostr.dev",
+		Use:           "git-nostr",
 		Short:         "Work with Nostr repositories",
 		SilenceUsage:  true,
 		SilenceErrors: true,
