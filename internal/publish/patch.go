@@ -60,8 +60,9 @@ func patchEvent(target nip34.Repository, content string, previous nostr.ID) nost
 		tags = append(tags, nostr.Tag{"e", previous.Hex(), "", "reply"})
 	}
 	return nostr.Event{
-		Kind:    nostr.KindPatch,
-		Content: content,
-		Tags:    tags,
+		Kind:      nostr.KindPatch,
+		CreatedAt: nostr.Now(),
+		Content:   content,
+		Tags:      tags,
 	}
 }
