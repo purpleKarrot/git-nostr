@@ -13,14 +13,14 @@ import (
 	"net/url"
 	"time"
 
-	"git-nostr/internal/git"
+	"git-nostr.dev/internal/git"
 
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/github"
 )
 
 const githubClientID = "Ov23liNVQ8nvfhfmvpaD"
-const githubCredentialURL = "https://api.github.com/git-nostr"
+const githubCredentialURL = "https://api.github.com/git-nostr.dev"
 
 type githubToken struct {
 	AccessToken      string

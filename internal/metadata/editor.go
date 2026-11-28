@@ -10,7 +10,7 @@ import (
 	"os"
 	"slices"
 
-	"git-nostr/internal/git"
+	"git-nostr.dev/internal/git"
 
 	"fiatjaf.com/nostr"
 	"fiatjaf.com/nostr/nip34"
@@ -37,7 +37,7 @@ const editorInstructions = `# Keep all five keys. Use "" to clear text and [] to
 // announcement tags. If validation fails, the error gives the path to the
 // saved edit.
 func Edit(ctx context.Context, initial nip34.Repository) (nip34.Repository, error) {
-	file, err := os.CreateTemp("", "git-nostr-*.toml")
+	file, err := os.CreateTemp("", "git-nostr.dev-*.toml")
 	if err != nil {
 		return nip34.Repository{}, err
 	}

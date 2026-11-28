@@ -9,11 +9,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"git-nostr/internal/git"
-	"git-nostr/internal/publish"
-	"git-nostr/internal/relay"
-	"git-nostr/internal/resolve"
-	"git-nostr/internal/signing"
+	"git-nostr.dev/internal/git"
+	"git-nostr.dev/internal/publish"
+	"git-nostr.dev/internal/relay"
+	"git-nostr.dev/internal/resolve"
+	"git-nostr.dev/internal/signing"
 )
 
 func newSendPatchCommand() *cobra.Command {

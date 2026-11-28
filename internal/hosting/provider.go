@@ -7,9 +7,9 @@ import (
 	"errors"
 	"fmt"
 
-	"git-nostr/internal/git"
-	"git-nostr/internal/metadata"
-	"git-nostr/internal/relay"
+	"git-nostr.dev/internal/git"
+	"git-nostr.dev/internal/metadata"
+	"git-nostr.dev/internal/relay"
 
 	"fiatjaf.com/nostr"
 	"fiatjaf.com/nostr/nip34"

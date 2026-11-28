@@ -5,7 +5,7 @@ package main
 import (
 	"fmt"
 
-	"git-nostr/internal/hosting"
+	"git-nostr.dev/internal/hosting"
 
 	"github.com/spf13/cobra"
 )

@@ -10,9 +10,9 @@ import (
 	"os"
 	"strings"
 
-	"git-nostr/internal/relay"
-	"git-nostr/internal/resolve"
-	"git-nostr/internal/settings"
+	"git-nostr.dev/internal/relay"
+	"git-nostr.dev/internal/resolve"
+	"git-nostr.dev/internal/settings"
 
 	"fiatjaf.com/nostr"
 )

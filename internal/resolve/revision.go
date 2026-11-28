@@ -8,7 +8,7 @@ import (
 	"errors"
 
 	"fiatjaf.com/nostr"
-	"git-nostr/internal/relay"
+	"git-nostr.dev/internal/relay"
 )
 
 // PullRequestTip is an exact commit and the Git sources offered for it.

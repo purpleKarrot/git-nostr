@@ -10,7 +10,7 @@ import (
 
 	"fiatjaf.com/nostr"
 	"fiatjaf.com/nostr/nip19"
-	"git-nostr/internal/relay"
+	"git-nostr.dev/internal/relay"
 )
 
 func TestPatchSeries(t *testing.T) {

@@ -8,8 +8,8 @@ import (
 
 	"fiatjaf.com/nostr"
 	"fiatjaf.com/nostr/nip34"
-	"git-nostr/internal/git"
-	"git-nostr/internal/relay"
+	"git-nostr.dev/internal/git"
+	"git-nostr.dev/internal/relay"
 )
 
 // State publishes the advertised branches, tags, and symbolic HEAD as signed NIP-34 state.

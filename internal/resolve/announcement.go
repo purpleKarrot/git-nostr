@@ -10,7 +10,7 @@ import (
 
 	"fiatjaf.com/nostr"
 	"fiatjaf.com/nostr/nip34"
-	"git-nostr/internal/relay"
+	"git-nostr.dev/internal/relay"
 )
 
 // ErrAnnouncementNotFound means no valid announcement was returned by the relays.

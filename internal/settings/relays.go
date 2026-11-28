@@ -8,8 +8,8 @@ import (
 	"errors"
 	"fmt"
 
-	"git-nostr/internal/git"
-	"git-nostr/internal/relay"
+	"git-nostr.dev/internal/git"
+	"git-nostr.dev/internal/relay"
 )
 
 // Relays reads repeatable nostr.relay entries from Git configuration.

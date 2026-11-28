@@ -8,8 +8,8 @@ import (
 	"os"
 	"os/exec"
 
-	"git-nostr/internal/relay"
-	"git-nostr/internal/settings"
+	"git-nostr.dev/internal/relay"
+	"git-nostr.dev/internal/settings"
 
 	"fiatjaf.com/nostr"
 	"github.com/spf13/cobra"
@@ -17,7 +17,7 @@ import (
 
 func main() {
 	root := &cobra.Command{
-		Use:           "git-nostr",
+		Use:           "git-nostr.dev",
 		Short:         "Work with Nostr repositories",
 		SilenceUsage:  true,
 		SilenceErrors: true,

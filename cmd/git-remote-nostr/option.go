@@ -6,8 +6,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"git-nostr/internal/git"
 	"strings"
+
+	"git-nostr.dev/internal/git"
 )
 
 func (t *transport) option(ctx context.Context, value string) error {

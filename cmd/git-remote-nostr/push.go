@@ -6,12 +6,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"git-nostr/internal/git"
-	"git-nostr/internal/publish"
-	"git-nostr/internal/resolve"
-	"git-nostr/internal/signing"
 	"os"
 	"strings"
+
+	"git-nostr.dev/internal/git"
+	"git-nostr.dev/internal/publish"
+	"git-nostr.dev/internal/resolve"
+	"git-nostr.dev/internal/signing"
 
 	"fiatjaf.com/nostr"
 )

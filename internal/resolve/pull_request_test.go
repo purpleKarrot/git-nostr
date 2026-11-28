@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"git-nostr/internal/relay"
+	"git-nostr.dev/internal/relay"
 
 	"fiatjaf.com/nostr"
 	"fiatjaf.com/nostr/nip19"

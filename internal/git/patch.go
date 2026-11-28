@@ -22,7 +22,7 @@ func FormatPatches(ctx context.Context, selection string) ([]string, error) {
 		return nil, err
 	}
 
-	dir, err := os.MkdirTemp("", "git-nostr-patches-")
+	dir, err := os.MkdirTemp("", "git-nostr.dev-patches-")
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +77,7 @@ func patchSelection(ctx context.Context, selection string) (string, error) {
 
 // ApplyPatches passes ordered mail patches to one Git am invocation.
 func ApplyPatches(ctx context.Context, patches []string) error {
-	dir, err := os.MkdirTemp("", "git-nostr-am-")
+	dir, err := os.MkdirTemp("", "git-nostr.dev-am-")
 	if err != nil {
 		return err
 	}

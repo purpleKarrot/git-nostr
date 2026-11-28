@@ -8,7 +8,7 @@ import (
 
 	"fiatjaf.com/nostr"
 	"fiatjaf.com/nostr/nip34"
-	"git-nostr/internal/relay"
+	"git-nostr.dev/internal/relay"
 )
 
 // Revision signs and publishes a PR revision newer than the previously verified revision.

@@ -88,7 +88,7 @@ func TestEditInvalidMetadata(t *testing.T) {
 			t.Setenv("METADATA_REPLACEMENT", tc.content)
 
 			_, err := Edit(t.Context(), nip34.Repository{})
-			files, globErr := filepath.Glob(filepath.Join(dir, "git-nostr-*.toml"))
+			files, globErr := filepath.Glob(filepath.Join(dir, "git-nostr.dev-*.toml"))
 			if globErr != nil || len(files) != 1 {
 				t.Fatalf("saved files = %v, %v", files, globErr)
 			}

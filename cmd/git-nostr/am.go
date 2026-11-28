@@ -7,9 +7,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"git-nostr/internal/git"
-	"git-nostr/internal/relay"
-	"git-nostr/internal/resolve"
+	"git-nostr.dev/internal/git"
+	"git-nostr.dev/internal/relay"
+	"git-nostr.dev/internal/resolve"
 )
 
 func newAmCommand() *cobra.Command {
