@@ -23,7 +23,7 @@ func main() {
 		SilenceErrors: true,
 		Annotations:   map[string]string{cobra.CommandDisplayNameAnnotation: "git nostr"},
 	}
-	root.CompletionOptions.DisableDefaultCmd = true
+	root.CompletionOptions.HiddenDefaultCmd = true
 	root.AddCommand(
 		newAmCommand(),
 		newAnnounceCommand(),
