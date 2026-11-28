@@ -7,6 +7,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"os"
 	"os/exec"
 	"strings"
 )
@@ -31,8 +33,8 @@ func ResolveCommit(ctx context.Context, ref string) (string, error) {
 
 // HasCommit reports whether the object database contains the commit.
 func HasCommit(ctx context.Context, commit string) bool {
-	_, err := run(ctx, "", "cat-file", "-e", commit+"^{commit}")
-	return err == nil
+	cmd := exec.CommandContext(ctx, "git", "cat-file", "-e", commit+"^{commit}")
+	return cmd.Run() == nil
 }
 
 // IsAncestor reports whether one commit is reachable from the other.
@@ -75,6 +77,15 @@ func RenameRemote(ctx context.Context, dir, oldName, newName string) error {
 func RemoteURL(ctx context.Context, dir, remote string) (string, error) {
 	out, err := run(ctx, dir, "remote", "get-url", "--", remote)
 	return trimLine(out), err
+}
+
+// LookupRemoteURL returns the fetch URL of a configured remote without printing
+// errors when the input may be a URL or another destination rather than a name.
+func LookupRemoteURL(ctx context.Context, remote string) (string, bool) {
+	cmd := exec.CommandContext(ctx, "git", "remote", "get-url", "--", remote)
+	cmd.Stderr = io.Discard
+	out, err := cmd.Output()
+	return trimLine(out), err == nil
 }
 
 // RemoteURLs returns all effective fetch or push URLs for a configured remote.
@@ -142,11 +153,8 @@ func run(ctx context.Context, dir string, args ...string) ([]byte, error) {
 }
 
 func gitOutput(cmd *exec.Cmd) ([]byte, error) {
-	out, err := cmd.Output()
-	if failure, ok := err.(*exec.ExitError); ok && len(failure.Stderr) > 0 {
-		err = fmt.Errorf("%w: %s", err, strings.TrimSpace(string(failure.Stderr)))
-	}
-	return out, err
+	cmd.Stderr = os.Stderr
+	return cmd.Output()
 }
 
 func trimLine(out []byte) string {

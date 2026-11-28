@@ -32,7 +32,8 @@ func FetchDefaultBranch(ctx context.Context, remote string) (string, string, err
 	if ref == "" || tip == "" {
 		return "", "", fmt.Errorf("%s has no advertised default branch with a commit", remote)
 	}
-	if _, err := run(ctx, "", objectFetchArgs(remote, []string{tip})...); err != nil {
+	cmd := exec.CommandContext(ctx, "git", objectFetchArgs(remote, []string{tip})...)
+	if _, err := gitOutput(cmd); err != nil {
 		return "", "", fmt.Errorf("fetch upstream default tip: %w", err)
 	}
 	return ref, tip, nil
@@ -40,7 +41,8 @@ func FetchDefaultBranch(ctx context.Context, remote string) (string, string, err
 
 // PushBranch pushes one object to a branch using the configured Git transport.
 func PushBranch(ctx context.Context, endpoint, tip, ref string) error {
-	_, err := run(ctx, "", "push", "--no-follow-tags", "--recurse-submodules=no", "--", endpoint, tip+":"+ref)
+	cmd := exec.CommandContext(ctx, "git", "push", "--no-follow-tags", "--recurse-submodules=no", "--", endpoint, tip+":"+ref)
+	_, err := gitOutput(cmd)
 	return err
 }
 
@@ -58,7 +60,7 @@ type RemoteRef struct {
 
 // RemoteRefs reads advertised refs at a URL supplied by a Nostr event.
 func RemoteRefs(ctx context.Context, endpoint string) ([]RemoteRef, error) {
-	out, err := transportGit(ctx, "ls-remote", "--symref", "--", endpoint)
+	out, err := gitOutput(transportCommand(ctx, "ls-remote", "--symref", "--", endpoint))
 	if err != nil {
 		return nil, err
 	}
@@ -81,7 +83,7 @@ func AdvertisesCommit(ctx context.Context, endpoint, commit string) bool {
 
 // FetchNetworkObjects fetches objects from an event URL without updating local refs.
 func FetchNetworkObjects(ctx context.Context, endpoint string, ids []string) error {
-	_, err := transportGit(ctx, objectFetchArgs(endpoint, ids)...)
+	_, err := gitOutput(transportCommand(ctx, objectFetchArgs(endpoint, ids)...))
 	return err
 }
 
@@ -132,7 +134,7 @@ func PushNetworkRefs(ctx context.Context, endpoint string, refspecs []string, op
 		args = append(args, "--force-with-lease="+lease)
 	}
 	args = append(args, "--", endpoint)
-	return transportGit(ctx, append(args, refspecs...)...)
+	return gitOutput(transportCommand(ctx, append(args, refspecs...)...))
 }
 
 // IsObjectID checks a full Git SHA-1 or SHA-256 object ID.
@@ -166,7 +168,7 @@ func objectFetchArgs(endpoint string, ids []string) []string {
 	return append(args, ids...)
 }
 
-func transportGit(ctx context.Context, args ...string) ([]byte, error) {
+func transportCommand(ctx context.Context, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "protocol.nostr.allow=never"}, args...)...)
 	cmd.Env = append(cmd.Environ(), "GIT_PROTOCOL_FROM_USER=0")
 	// GIT_ALLOW_PROTOCOL takes precedence over protocol.nostr.allow.
@@ -176,5 +178,5 @@ func transportGit(ctx context.Context, args ...string) ([]byte, error) {
 		})
 		cmd.Env = append(cmd.Env, "GIT_ALLOW_PROTOCOL="+strings.Join(protocols, ":"))
 	}
-	return gitOutput(cmd)
+	return cmd
 }

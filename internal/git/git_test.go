@@ -85,15 +85,15 @@ func TestRepository(t *testing.T) {
 	}
 }
 
-// TestDiscoveryError checks that Git's diagnostic is preserved.
+// TestDiscoveryError checks that discovery returns Git’s exit status.
 func TestDiscoveryError(t *testing.T) {
 	dir := t.TempDir()
 	ctx := context.Background()
 
 	_, err := CommonDir(ctx, dir)
 	var exit *exec.ExitError
-	if !errors.As(err, &exit) || !strings.Contains(err.Error(), strings.TrimSpace(string(exit.Stderr))) || len(exit.Stderr) == 0 {
-		t.Fatalf("CommonDir outside a repository did not preserve Git's failure: %v", err)
+	if !errors.As(err, &exit) || err != exit || exit.ExitCode() == 0 || len(exit.Stderr) != 0 {
+		t.Fatalf("CommonDir outside a repository did not return Git's exit error directly: %v", err)
 	}
 }
 

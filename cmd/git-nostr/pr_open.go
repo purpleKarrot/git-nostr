@@ -38,7 +38,7 @@ func open(ctx context.Context, client relay.Client, destination string, out io.W
 		return err
 	}
 	lookup := destination
-	if url, err := git.RemoteURL(ctx, "", destination); err == nil {
+	if url, ok := git.LookupRemoteURL(ctx, destination); ok {
 		lookup = url
 	}
 	target, err := resolve.Announcement(ctx, lookup, client)

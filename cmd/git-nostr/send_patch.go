@@ -52,7 +52,7 @@ func sendPatch(ctx context.Context, client relay.Client, destination, selection 
 	}
 
 	lookup := destination
-	if url, err := git.RemoteURL(ctx, "", destination); err == nil {
+	if url, ok := git.LookupRemoteURL(ctx, destination); ok {
 		lookup = url
 	}
 

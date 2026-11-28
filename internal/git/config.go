@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -46,10 +48,7 @@ func ConfigReplaceAll(ctx context.Context, key, value string) error {
 
 // ConfigUnsetAll removes every repository-local value for key, if present.
 func ConfigUnsetAll(ctx context.Context, key string) error {
-	_, err := run(ctx, "", "config", "--local", "--unset-all", "--", key)
-	if status, ok := errors.AsType[*exec.ExitError](err); ok && status.ExitCode() == 5 && len(status.Stderr) == 0 {
-		return nil
-	}
+	_, err := configOutput(ctx, 5, "--local", "--unset-all", "--", key)
 	return err
 }
 
@@ -66,8 +65,7 @@ func SetPushInsteadOf(ctx context.Context, fetch []string, push string) error {
 		if !ok || name == key || !slices.Contains(fetch, value) {
 			continue
 		}
-		_, err := run(ctx, "", "config", "--local", "--fixed-value", "--unset-all", "--", name, value)
-		if status, ok := errors.AsType[*exec.ExitError](err); err != nil && (!ok || status.ExitCode() != 5 || len(status.Stderr) != 0) {
+		if _, err := configOutput(ctx, 5, "--local", "--fixed-value", "--unset-all", "--", name, value); err != nil {
 			return err
 		}
 	}
@@ -119,12 +117,20 @@ func PullRequestAssociations(ctx context.Context, branch string) ([]string, erro
 
 func config(ctx context.Context, option, key string, scope ...string) ([]byte, error) {
 	args := append(scope, "--null", option, "--", key)
-	out, err := run(ctx, "", append([]string{"config"}, args...)...)
+	out, err := configOutput(ctx, 1, args...)
 	if err != nil {
-		if status, ok := errors.AsType[*exec.ExitError](err); ok && status.ExitCode() == 1 && len(status.Stderr) == 0 {
-			return nil, nil
-		}
 		return nil, err
 	}
 	return bytes.TrimSuffix(out, []byte{0}), nil
+}
+
+func configOutput(ctx context.Context, absentExitCode int, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, "git", append([]string{"config"}, args...)...)
+	var diagnostics bytes.Buffer
+	cmd.Stderr = io.MultiWriter(os.Stderr, &diagnostics)
+	out, err := cmd.Output()
+	if status, ok := errors.AsType[*exec.ExitError](err); ok && status.ExitCode() == absentExitCode && diagnostics.Len() == 0 {
+		return nil, nil
+	}
+	return out, err
 }
