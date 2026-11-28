@@ -1,8 +1,195 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta name="go-import" content="git-nostr.dev git https://github.com/purpleKarrot/git-nostr">
-<title>Git Nostr Tools</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="go-import" content="git-nostr.dev git https://github.com/purpleKarrot/git-nostr">
+  <meta name="description" content="Clone Nostr repositories with Git and send patches and pull requests from your terminal.">
+  <title>Git Nostr Tools</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --paper: #f8f6f0;
+      --ink: #24221f;
+      --muted: #59534d;
+      --accent: #5435a3;
+      --rule: #d5cfc5;
+      --inline-code-bg: #efeae3;
+      --code-bg: #f0ece5;
+      --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #1b1820;
+        --ink: #f3edf7;
+        --muted: #c1b7c9;
+        --accent: #cb94ff;
+        --rule: #484052;
+        --inline-code-bg: #2e2836;
+        --code-bg: #26202f;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font: 1rem/1.6 system-ui, sans-serif;
+    }
+    a { color: var(--accent); text-underline-offset: .2em; }
+    a:hover { text-decoration-thickness: .13em; }
+    a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
+    .shell { width: min(68rem, calc(100% - 3rem)); margin-inline: auto; }
+    footer {
+      border-top: 1px solid var(--rule);
+      color: var(--muted);
+      padding-block: 1rem;
+      font-size: .9rem;
+    }
+    .hero { padding-block: clamp(3rem, 8vw, 6rem) 3rem; }
+    h1, h2 {
+      margin: 0;
+      font-family: Georgia, serif;
+      font-weight: 400;
+      line-height: 1.06;
+    }
+    h1 { font-size: clamp(2.9rem, 8vw, 6rem); letter-spacing: -.06em; }
+    h2 { font-size: clamp(1.85rem, 4vw, 2.5rem); letter-spacing: -.035em; }
+    .hero p { max-width: 35rem; font-size: clamp(1.05rem, 2vw, 1.25rem); }
+    .contribute { border-top: 1px solid var(--rule); padding-block: 2rem; }
+    .guides { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--rule); }
+    .guides section { min-width: 0; padding-block: 2rem; }
+    .guides section:nth-child(odd) { padding-right: 2rem; }
+    .guides section:nth-child(even) { border-left: 1px solid var(--rule); padding-left: 2rem; }
+    .guides section:nth-child(n + 3) { border-top: 1px solid var(--rule); }
+    p { margin-block: .8rem 1rem; }
+    pre {
+      margin: 1.25rem 0;
+      padding: 1rem;
+      overflow-x: auto;
+      background: var(--code-bg);
+      font: .875rem/1.7 var(--mono);
+    }
+    code { font-family: var(--mono); }
+    :not(pre) > code {
+      padding: .1em .25em;
+      border-radius: .2em;
+      background: var(--inline-code-bg);
+    }
+    @media (max-width: 45rem) {
+      .shell { width: calc(100% - 2rem); }
+      .guides { grid-template-columns: 1fr; }
+      .guides section:nth-child(n) { border-left: 0; padding-inline: 0; }
+      .guides section + section { border-top: 1px solid var(--rule); }
+    }
+  </style>
 </head>
-<body>placeholder</body>
+<body>
+  <main class="shell">
+    <section class="hero" aria-labelledby="title">
+      <h1 id="title">Git Nostr Tools</h1>
+      <p>Clone repositories by their Nostr address and send patches and pull requests
+        from your terminal. Git hosts store the code. Signed Nostr events carry
+        repository announcements and contributions. A repository can move hosts
+        or add mirrors while keeping the same Nostr address.</p>
+    </section>
+
+    <div class="guides">
+      <section id="install">
+        <h2>Installation</h2>
+        <p>With Git and Go installed, run:</p>
+        <pre><code>go install git-nostr.dev/cmd/...@latest</code></pre>
+        <p>Add Go’s binary directory to your <code>PATH</code>, then run
+          <code>git nostr -h</code> to list commands.</p>
+        <p>Run <code>git nostr completion -h</code> for setup instructions
+          for your shell. For example, in Fish:</p>
+        <pre><code>git nostr completion fish | source</code></pre>
+      </section>
+
+      <section id="nostr-setup">
+        <h2>Set up Nostr</h2>
+        <p>Add a relay you use for Git collaboration. Repeat for each additional relay:</p>
+        <pre><code>git config --global --add nostr.relay wss://nos.lol</code></pre>
+        <p>To sign events, export <code>NOSTR_SECRET_KEY</code> in your shell:</p>
+        <pre><code>export NOSTR_SECRET_KEY='bunker://...'</code></pre>
+        <p>Substitute your bunker URL, encrypted <code>ncryptsec</code>,
+          <code>nsec</code>, or hex private key. Git Nostr prompts for the
+          passphrase when it needs to unlock an encrypted key.</p>
+      </section>
+
+      <section id="hosting">
+        <h2>Set up hosting</h2>
+        <p>To create repositories or forks, sign in to your hosting account
+          and select a default host. For GitHub, run:</p>
+        <pre><code>git nostr login github
+git config --global nostr.hosting github</code></pre>
+        <p>Follow the browser prompts to authorize Git Nostr. New repositories
+          are public and belong to the signed-in account. Git pushes use your
+          existing Git credentials, so make sure you can push to your host.</p>
+        <p>Use <code>--hosting &lt;host&gt;</code> on <code>create</code> or
+          <code>fork</code> to override the default for one command.</p>
+      </section>
+
+      <section id="publish">
+        <h2>Publish a repository</h2>
+        <p>To announce an existing repository, run this from a checkout whose
+          <code>origin</code> fetch URLs use HTTPS without embedded credentials,
+          query strings, or fragments:</p>
+        <pre><code>git nostr init my-project</code></pre>
+        <p>The command keeps your Git host and changes <code>origin</code> to the
+          Nostr URL. Continue using <code>git fetch</code> and <code>git push</code>.
+          Run <code>git nostr announce</code> to edit the announcement later.</p>
+        <p>For a new project, <a href="#hosting">set up hosting</a> and run
+          <code>git nostr create my-project</code>. This creates the remote and
+          local repositories and publishes the announcement. Use
+          <code>-i</code> with <code>init</code> or <code>create</code> to edit
+          metadata before publishing.</p>
+      </section>
+    </div>
+
+    <section class="contribute" id="contribute">
+      <h2>Contribute to git-nostr</h2>
+      <p>Clone this project and create a branch for your change:</p>
+      <pre><code>git clone nostr://purplekarrot.net/git-nostr
+cd git-nostr
+git switch -c my-change</code></pre>
+      <p>You can clone without a signing key. <a href="#nostr-setup">Configure relays and a signing key</a>
+        before sending a patch or pull request. Report bugs as Nostr issues on the
+        <a href="https://gitworkshop.dev/purplekarrot.net/git-nostr">project’s GitWorkshop page</a>.</p>
+    </section>
+
+    <div class="guides">
+      <section id="patches">
+        <h2>Send a patch</h2>
+        <p>Make and commit a change in your clone. Send the latest commit to
+          the repository at <code>origin</code>:</p>
+        <pre><code>git nostr send-patch --target origin -1</code></pre>
+        <p>You can send patches without a fork. Use <code>-3</code> to send the
+          latest three commits or supply a range such as <code>HEAD~3..HEAD</code>.
+          To apply a received patch or series as commits, use the event reference
+          printed by the sender:</p>
+        <pre><code>git nostr am &lt;nevent&gt;</code></pre>
+      </section>
+
+      <section id="pull-requests">
+        <h2>Open a pull request</h2>
+        <p>After <a href="#hosting">setting up hosting</a>, run these commands from a clone of a Nostr
+          repository with your changes committed on <code>my-change</code>:</p>
+        <pre><code>git nostr fork
+git push -u origin my-change
+git nostr pr open</code></pre>
+        <p>Forking sets <code>origin</code> to your fork and <code>upstream</code>
+          to the original project. The pull request points to the commit you pushed.
+          Subsequent pushes to the associated branch publish revisions.</p>
+        <p>To review a pull request locally, use its original event reference.
+          This checks out the latest eligible revision on a new branch:</p>
+        <pre><code>git nostr pr checkout &lt;nevent&gt; --branch review-change</code></pre>
+      </section>
+    </div>
+  </main>
+
+  <footer class="shell">
+    <a href="https://github.com/nostr-protocol/nips/blob/master/34.md">NIP-34</a>
+  </footer>
+</body>
 </html>
