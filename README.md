@@ -38,9 +38,12 @@ to add more relays.
 git config --global --add nostr.relay wss://relay.example.org
 ```
 
-Set `NOSTR_SECRET_KEY` in your environment for commands that sign events. It
-accepts an `nsec`, a hex secret key, an encrypted `ncryptsec`, or a bunker URL.
-You can clone and fetch without setting a signing key.
+You can clone and fetch without a signing key. The first time you sign, enter
+your `nsec`, hex private key, `ncryptsec`, or `bunker://` URL at the prompt.
+
+For scripts or to use a different signer, set `NOSTR_SECRET_KEY` to any of
+those formats. If you set it to a bunker URL, you can also set `NOSTR_CLIENT_KEY`
+to use an existing client key.
 
 ## Commands
 

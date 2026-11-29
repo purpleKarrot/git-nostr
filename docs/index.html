@@ -110,11 +110,12 @@
         <h2>Set up Nostr</h2>
         <p>Add a relay you use for Git collaboration. Repeat for each additional relay:</p>
         <pre><code>git config --global --add nostr.relay wss://nos.lol</code></pre>
-        <p>To sign events, export <code>NOSTR_SECRET_KEY</code> in your shell:</p>
-        <pre><code>export NOSTR_SECRET_KEY='bunker://...'</code></pre>
-        <p>Substitute your bunker URL, encrypted <code>ncryptsec</code>,
-          <code>nsec</code>, or hex private key. Git Nostr prompts for the
-          passphrase when it needs to unlock an encrypted key.</p>
+        <p>You can clone and fetch without a signing key. The first time you sign,
+          enter your <code>nsec</code>, hex private key, <code>ncryptsec</code>, or
+          <code>bunker://</code> URL at the prompt. A configured Git credential
+          helper can remember your signer for other repositories.</p>
+        <p>For scripts or to use a different signer, set <code>NOSTR_SECRET_KEY</code>
+          to any of those formats.</p>
       </section>
 
       <section id="hosting">
@@ -153,7 +154,7 @@ git config --global nostr.hosting github</code></pre>
       <pre><code>git clone nostr://purplekarrot.net/git-nostr
 cd git-nostr
 git switch -c my-change</code></pre>
-      <p>You can clone without a signing key. <a href="#nostr-setup">Configure relays and a signing key</a>
+      <p><a href="#nostr-setup">Configure your relays</a>
         before sending a patch or pull request. Report bugs as Nostr issues on the
         <a href="https://gitworkshop.dev/purplekarrot.net/git-nostr">project’s GitWorkshop page</a>.</p>
     </section>
