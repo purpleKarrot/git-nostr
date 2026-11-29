@@ -144,12 +144,15 @@ func githubLogin(ctx context.Context, client *http.Client, token string) (string
 }
 
 func githubAccessToken(ctx context.Context) (string, error) {
-	saved, err := git.ReadHTTPSCredential(ctx, githubCredentialURL, githubClientID)
+	saved, err := git.LookupCredential(ctx, githubCredentialURL, githubClientID)
 	if err != nil {
 		return "", fmt.Errorf("read GitHub login, run git nostr login github: %w", err)
 	}
+	if saved == nil {
+		return "", errors.New("no saved GitHub login, run git nostr login github")
+	}
 	var token githubToken
-	if err := json.Unmarshal([]byte(saved), &token); err != nil || token.AccessToken == "" {
+	if err := json.Unmarshal([]byte(*saved), &token); err != nil || token.AccessToken == "" {
 		return "", errors.New("invalid GitHub login, run git nostr login github")
 	}
 	now := time.Now()
@@ -211,7 +214,7 @@ func saveGitHubToken(ctx context.Context, token githubToken) error {
 	if err != nil {
 		return err
 	}
-	return git.SaveHTTPSCredential(ctx, githubCredentialURL, githubClientID, string(data))
+	return git.SaveCredential(ctx, githubCredentialURL, githubClientID, string(data))
 }
 
 func newGitHubHTTPClient() *http.Client {
