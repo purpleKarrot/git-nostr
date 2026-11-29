@@ -28,7 +28,7 @@ type document struct {
 const editorInstructions = `# Keep all five keys. Use "" to clear text and [] to clear a list.
 # Put clone URLs in the order you want Git to try them.
 # Keep push-only URLs in local Git config. After cloning, set one with:
-# git nostr init --push-url <url>
+# git nostr set-push-url <url>
 
 `
 

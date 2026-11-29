@@ -49,7 +49,7 @@ You can clone and fetch without setting a signing key.
 | `git nostr login <host>` | Sign in to a repository host |
 | `git nostr create <repository-id> [directory]` | Create a local and remote repository |
 | `git nostr init <repository-id>` | Announce an existing repository and switch `origin` to its Nostr URL |
-| `git nostr init --push-url <url>` | Set the push destination for a checkout with a Nostr `origin` |
+| `git nostr set-push-url <url>` | Set the push destination for a checkout with a Nostr `origin` |
 | `git nostr announce` | Edit and republish the announcement for `origin` |
 | `git nostr fork [repository-id]` | Create a personal fork of the current repository |
 | `git nostr pr open [destination]` | Create a pull request from the current branch |
@@ -166,7 +166,7 @@ After cloning on another machine, you can set a separate push URL for that
 checkout:
 
 ```sh
-git nostr init --push-url git@github.com:owner/project.git
+git nostr set-push-url git@github.com:owner/project.git
 ```
 
 This changes local Git configuration only. You still need the repository

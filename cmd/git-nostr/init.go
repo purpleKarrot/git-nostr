@@ -23,46 +23,19 @@ import (
 )
 
 var initCmd = &cobra.Command{
-	Use:   "init (<repository-id> | --push-url <url>)",
-	Short: "Announce an existing repository or configure local pushes",
-	Args: func(cmd *cobra.Command, args []string) error {
-		if !cmd.Flags().Changed("push-url") {
-			return cobra.ExactArgs(1)(cmd, args)
-		}
-		pushURL, err := cmd.Flags().GetString("push-url")
-		if err != nil {
-			return err
-		}
-		interactive, err := cmd.Flags().GetBool("interactive")
-		if err != nil {
-			return err
-		}
-		if pushURL == "" || interactive {
-			return errors.New("--push-url requires a URL and cannot be combined with --interactive")
-		}
-		return cobra.NoArgs(cmd, args)
-	},
-	RunE: withClient(initRepository),
+	Use:   "init <repository-id>",
+	Short: "Announce an existing repository",
+	Args:  cobra.ExactArgs(1),
+	RunE:  withClient(initRepository),
 }
 
 func init() {
 	initCmd.Flags().BoolP("interactive", "i", false, "edit repository metadata before publishing")
-	initCmd.Flags().String("push-url", "", "configure the local push URL for a Nostr origin")
 	mainCmd.AddCommand(initCmd)
 }
 
 func initRepository(cmd *cobra.Command, args []string, client relay.Client) error {
-	pushURL, err := cmd.Flags().GetString("push-url")
-	if err != nil {
-		return err
-	}
-
 	ctx := cmd.Context()
-
-	if pushURL != "" {
-		return configurePush(ctx, client, pushURL)
-	}
-
 	interactive, err := cmd.Flags().GetBool("interactive")
 	if err != nil {
 		return err
@@ -173,29 +146,4 @@ func switchOrigin(ctx context.Context, origin string, fetch []string, push strin
 		}
 	}
 	return git.ConfigReplaceAll(ctx, "remote.origin.url", origin)
-}
-
-func configurePush(ctx context.Context, client relay.Client, push string) error {
-	if git.IsNostrURL(push) {
-		return errors.New("push URL cannot invoke the Nostr remote helper")
-	}
-	origin, err := git.RemoteURL(ctx, "", "origin")
-	if err != nil {
-		return fmt.Errorf("read origin: %w", err)
-	}
-	address, err := resolve.RepositoryAddress(ctx, origin)
-	if err != nil {
-		return fmt.Errorf("resolve origin: %w", err)
-	}
-	repo, err := resolve.AnnouncementAtAddress(ctx, address, client)
-	if err != nil {
-		return err
-	}
-	if len(repo.Clone) == 0 {
-		return errors.New("repository has no clone URLs")
-	}
-	if err := git.SetPushInsteadOf(ctx, repo.Clone, push); err != nil {
-		return err
-	}
-	return git.ConfigUnsetAll(ctx, "remote.origin.pushurl")
 }
