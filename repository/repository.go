@@ -4,15 +4,14 @@
 package repository
 
 import (
-	"bytes"
 	"errors"
 
 	"fiatjaf.com/nostr"
 	"fiatjaf.com/nostr/nip34"
 )
 
-// Repository holds the events needed to resolve one repository's announcement,
-// Git refs, and pull requests. Its zero value is not usable. Use New to construct it.
+// Repository represents the announcement, Git refs, and pull requests of
+// one NIP-34 repository. Construct it with New.
 type Repository struct {
 	owner        nostr.PubKey
 	id           string
@@ -21,7 +20,7 @@ type Repository struct {
 	requests     map[nostr.ID]*pullRequestEvents
 }
 
-// New creates an empty NIP-34 repository for the owner and identifier.
+// New creates a Repository for the given owner and nonempty identifier.
 func New(owner nostr.PubKey, id string) (*Repository, error) {
 	if id == "" {
 		return nil, errors.New("repository identifier is required")
@@ -34,8 +33,9 @@ func New(owner nostr.PubKey, id string) (*Repository, error) {
 }
 
 // Apply accepts an event whose ID and signature the caller has verified.
-// It ignores unrelated events and retains updates and statuses received before
-// their original PR. Malformed repository links return an error.
+// Events can arrive out of order, including updates and statuses that precede
+// the original pull request. Apply ignores unrelated events and returns an
+// error for malformed repository links.
 func (r *Repository) Apply(event nostr.Event) error {
 	switch event.Kind {
 	case nostr.KindRepositoryAnnouncement, nostr.KindRepositoryState:
@@ -52,7 +52,7 @@ func (r *Repository) Apply(event nostr.Event) error {
 		if event.Kind == nostr.KindRepositoryState {
 			return r.applyRefState(event)
 		}
-		if r.announcement == nil || newer(event, *r.announcement) {
+		if r.announcement == nil || nostr.IsOlder(*r.announcement, event) {
 			event.Tags = event.Tags.CloneDeep()
 			r.announcement = &event
 		}
@@ -117,11 +117,6 @@ func (r *Repository) Announcement() (nip34.Repository, bool) {
 	event := *r.announcement
 	event.Tags = event.Tags.CloneDeep()
 	return nip34.ParseRepository(event), true
-}
-
-func newer(candidate, current nostr.Event) bool {
-	return candidate.CreatedAt > current.CreatedAt ||
-		(candidate.CreatedAt == current.CreatedAt && bytes.Compare(candidate.ID[:], current.ID[:]) < 0)
 }
 
 func singleTag(tags nostr.Tags, name string) nostr.Tag {

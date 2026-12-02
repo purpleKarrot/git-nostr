@@ -3,7 +3,6 @@
 package resolve
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"strings"
@@ -56,8 +55,7 @@ func AnnouncementAtAddress(ctx context.Context, address nostr.EntityPointer, cli
 		if err != nil {
 			continue
 		}
-		if !found || repo.CreatedAt > newest.CreatedAt ||
-			(repo.CreatedAt == newest.CreatedAt && bytes.Compare(repo.Event.ID[:], newest.Event.ID[:]) < 0) {
+		if !found || nostr.IsOlder(newest.Event, repo.Event) {
 			newest, found = repo, true
 		}
 	}

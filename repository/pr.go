@@ -51,8 +51,9 @@ func (r *Repository) request(id nostr.ID) *pullRequestEvents {
 	return request
 }
 
-// PullRequests returns the effective PRs keyed by original event ID. A PR
-// without a usable tip has a zero Revision. Returned slices are detached.
+// PullRequests returns the known pull requests keyed by their original event IDs.
+// A pull request without a usable tip has a zero Revision. Modifying the
+// returned data does not affect the repository.
 func (r *Repository) PullRequests() map[nostr.ID]PullRequest {
 	announcement, _ := r.Announcement()
 	requests := make(map[nostr.ID]PullRequest)
@@ -70,8 +71,9 @@ func (r *Repository) PullRequests() map[nostr.ID]PullRequest {
 	return requests
 }
 
-// CanUpdatePR reports whether the signer is the PR author or repository owner.
-// Callers check the PR's lifecycle status separately before publishing.
+// CanUpdatePR reports whether the signer is the author or repository owner
+// for the given original pull request ID, regardless of lifecycle status.
+// It returns false if the original pull request is unknown.
 func (r *Repository) CanUpdatePR(id nostr.ID, signer nostr.PubKey) bool {
 	request := r.requests[id]
 	return request != nil && request.root != nil && r.canRevise(signer, request.root.PubKey)
@@ -89,7 +91,7 @@ func (r *Repository) revision(request *pullRequestEvents) Revision {
 	for _, event := range request.updates {
 		if !tagMatches(event.Tags, "E", root.ID.Hex()) || !tagMatches(event.Tags, "P", author) ||
 			!r.canRevise(event.PubKey, root.PubKey) ||
-			(newest != nil && !newer(event, *newest)) {
+			(newest != nil && !nostr.IsOlder(*newest, event)) {
 			continue
 		}
 		if candidate, ok := parseTip(event); ok {
@@ -108,7 +110,7 @@ func (r *Repository) status(request *pullRequestEvents, announcement nip34.Repos
 		if !r.canSetStatus(event.PubKey, request.root.PubKey, announcement) {
 			continue
 		}
-		if latest == nil || newer(event, *latest) {
+		if latest == nil || nostr.IsOlder(*latest, event) {
 			latest = &event
 		}
 	}

@@ -3,7 +3,6 @@
 package resolve
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"slices"
@@ -114,8 +113,7 @@ func (pr *PR) latestRevision(ctx context.Context, reader relay.Client) (*nostr.E
 	var newest *nostr.Event
 	var tip PullRequestTip
 	for _, event := range events {
-		if newest != nil && (event.CreatedAt < newest.CreatedAt ||
-			(event.CreatedAt == newest.CreatedAt && bytes.Compare(event.ID[:], newest.ID[:]) >= 0)) {
+		if newest != nil && !nostr.IsOlder(*newest, event) {
 			continue
 		}
 		if candidate, ok := pr.eligibleRevision(event); ok {
@@ -152,8 +150,7 @@ func (pr *PR) latestStatus(events []nostr.Event) nostr.Kind {
 		if !linked || !pr.maySetStatus(event.PubKey) {
 			continue
 		}
-		if latest == nil || event.CreatedAt > latest.CreatedAt ||
-			(event.CreatedAt == latest.CreatedAt && bytes.Compare(event.ID[:], latest.ID[:]) < 0) {
+		if latest == nil || nostr.IsOlder(*latest, event) {
 			latest = &event
 		}
 	}

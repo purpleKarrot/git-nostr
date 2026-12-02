@@ -32,9 +32,6 @@ const URLPrefix = "nostr://"
 // network request and supply relay hints. Percent-encode the identifier and
 // explicit relay hint as path segments. A relay hint without a scheme uses
 // wss://.
-//
-// This function resolves repository identity. Individual event URLs use the
-// remote helper's nevent lookup.
 func ResolveURL(ctx context.Context, raw string) (nostr.EntityPointer, error) {
 	value, ok := strings.CutPrefix(raw, URLPrefix)
 	if !ok {

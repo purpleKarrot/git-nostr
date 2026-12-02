@@ -22,8 +22,8 @@ type refState struct {
 	refs  map[string]Ref
 }
 
-// Refs returns a detached map of effective Git refs keyed by full ref name.
-// The baseline uses the repository owner's latest NIP-34 branch and tag state.
+// Refs returns the current branches and tags keyed by full Git ref name.
+// Modifying the returned map does not affect the repository.
 func (r *Repository) Refs() map[string]Ref {
 	if r.refState == nil {
 		return map[string]Ref{}
@@ -32,7 +32,7 @@ func (r *Repository) Refs() map[string]Ref {
 }
 
 func (r *Repository) applyRefState(event nostr.Event) error {
-	if r.refState != nil && !newer(event, r.refState.event) {
+	if r.refState != nil && !nostr.IsOlder(r.refState.event, event) {
 		return nil
 	}
 
