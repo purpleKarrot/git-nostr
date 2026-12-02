@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"git-nostr.dev/internal/relay"
+	"git-nostr.dev/repository"
 
 	"fiatjaf.com/nostr"
 	"fiatjaf.com/nostr/nip19"
@@ -44,11 +45,11 @@ type GitSource struct {
 // Each lookup uses usable hints from the reference being resolved, with the
 // client's relays as the fallback.
 func GitURL(ctx context.Context, raw string, client relay.Client) (GitSource, error) {
-	if value, ok := strings.CutPrefix(raw, repositoryURLPrefix); ok &&
+	if value, ok := strings.CutPrefix(raw, repository.URLPrefix); ok &&
 		strings.HasPrefix(strings.ToLower(value), "nevent1") && !strings.Contains(value, "/") {
 		return eventGitSource(ctx, value, client)
 	}
-	address, err := RepositoryAddress(ctx, raw)
+	address, err := repository.ResolveURL(ctx, raw)
 	if err != nil {
 		return GitSource{}, err
 	}
@@ -71,7 +72,7 @@ func eventGitSource(ctx context.Context, nevent string, client relay.Client) (Gi
 	}
 	switch event.Kind {
 	case nostr.KindRepositoryAnnouncement:
-		repo, err := parseAnnouncement(event, event.Tags.GetD())
+		repo, err := parseAnnouncement(event)
 		if err != nil {
 			return GitSource{}, err
 		}
@@ -85,8 +86,8 @@ func eventGitSource(ctx context.Context, nevent string, client relay.Client) (Gi
 			return GitSource{}, err
 		}
 		return GitSource{
-			Clone:    tip.Clone,
-			Commit:   tip.Commit,
+			Clone:    tip.Revision.CloneURLs,
+			Commit:   tip.Revision.Commit,
 			ReadOnly: true,
 		}, nil
 	default:
@@ -106,7 +107,7 @@ func upstreamURL(tag nostr.Tag) string {
 		if len(tag) > 2 && relay.ValidURL(tag[2]) {
 			address.Relays = append(address.Relays, tag[2])
 		}
-		return repositoryURLPrefix + nip19.EncodePointer(address)
+		return repository.URLPrefix + nip19.EncodePointer(address)
 	}
 	return tag[1]
 }

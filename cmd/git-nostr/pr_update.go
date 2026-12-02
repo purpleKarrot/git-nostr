@@ -12,6 +12,7 @@ import (
 	"git-nostr.dev/internal/relay"
 	"git-nostr.dev/internal/resolve"
 	"git-nostr.dev/internal/signing"
+	"git-nostr.dev/repository"
 
 	"fiatjaf.com/nostr"
 	"github.com/spf13/cobra"
@@ -65,20 +66,20 @@ func prUpdate(cmd *cobra.Command, _ []string, client relay.Client) error {
 
 	var failures []error
 	seen := make(map[nostr.ID]bool)
-	checkTip := func(tip resolve.PullRequestTip) error {
-		return checkUpdateTip(ctx, tip, commit, force)
-	}
 	for _, association := range associations {
 		target, err := resolve.PullRequest(ctx, association, client)
 		if err == nil {
-			if seen[target.Root.ID] {
+			if seen[target.EventID] {
 				continue
 			}
-			seen[target.Root.ID] = true
-			var previous nostr.Timestamp
-			previous, err = target.CheckUpdate(ctx, pubkey, client, checkTip)
+			seen[target.EventID] = true
+			var pr repository.PullRequest
+			pr, err = target.CheckUpdate(ctx, pubkey, client)
 			if err == nil {
-				err = publish.Revision(ctx, signer, target.Root, target.Address, target.Repository, commit, source, client, previous)
+				err = checkUpdateTip(ctx, pr.Revision, commit, force)
+			}
+			if err == nil {
+				err = publish.Revision(ctx, signer, pr, target.Address, target.Repository, commit, source, client)
 			}
 		}
 		switch {
@@ -93,7 +94,10 @@ func prUpdate(cmd *cobra.Command, _ []string, client relay.Client) error {
 	return errors.Join(failures...)
 }
 
-func checkUpdateTip(ctx context.Context, tip resolve.PullRequestTip, commit string, force bool) error {
+func checkUpdateTip(ctx context.Context, tip repository.Revision, commit string, force bool) error {
+	if tip.Commit == "" {
+		return errors.New("PR tip must have a commit ID and clone URLs")
+	}
 	if tip.Commit == commit {
 		return errPRAlreadyCurrent
 	}
@@ -101,7 +105,7 @@ func checkUpdateTip(ctx context.Context, tip resolve.PullRequestTip, commit stri
 		return nil
 	}
 	if !git.HasCommit(ctx, tip.Commit) {
-		if err := git.FetchPullRequestTip(ctx, tip.Commit, tip.Clone); err != nil {
+		if err := git.FetchPullRequestTip(ctx, tip.Commit, tip.CloneURLs); err != nil {
 			return fmt.Errorf("fetch current PR tip for ancestry check: %w", err)
 		}
 	}

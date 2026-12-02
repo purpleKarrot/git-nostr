@@ -73,10 +73,10 @@ func (*announcementClient) Fetch(_ context.Context, filter nostr.Filter) ([]nost
 		return nil, nil
 	}
 	return []nostr.Event{
-		{ID: nostr.ID{3}, CreatedAt: 1, Tags: nostr.Tags{{"d", "project:fork"}, {"name", "old"}}},
-		{ID: nostr.ID{2}, CreatedAt: 2, Tags: nostr.Tags{{"d", "project:fork"}, {"name", "tie"}}},
-		{ID: nostr.ID{1}, CreatedAt: 2, Tags: nostr.Tags{{"d", "project:fork"}, {"name", "current"}}},
-		{ID: nostr.ID{4}, CreatedAt: 3, Tags: nostr.Tags{{"d", "project:fork"}, {"d", "duplicate"}}},
+		{Kind: nostr.KindRepositoryAnnouncement, PubKey: fixtureRepositoryOwner, ID: nostr.ID{3}, CreatedAt: 1, Tags: nostr.Tags{{"d", "project:fork"}, {"name", "old"}}},
+		{Kind: nostr.KindRepositoryAnnouncement, PubKey: fixtureRepositoryOwner, ID: nostr.ID{2}, CreatedAt: 2, Tags: nostr.Tags{{"d", "project:fork"}, {"name", "tie"}}},
+		{Kind: nostr.KindRepositoryAnnouncement, PubKey: fixtureRepositoryOwner, ID: nostr.ID{1}, CreatedAt: 2, Tags: nostr.Tags{{"d", "project:fork"}, {"name", "current"}}},
+		{Kind: nostr.KindRepositoryAnnouncement, PubKey: fixtureRepositoryOwner, ID: nostr.ID{4}, CreatedAt: 3, Tags: nostr.Tags{{"d", "project:fork"}, {"d", "duplicate"}}},
 	}, nil
 }
 

@@ -13,6 +13,7 @@ import (
 	"git-nostr.dev/internal/publish"
 	"git-nostr.dev/internal/resolve"
 	"git-nostr.dev/internal/signing"
+	"git-nostr.dev/repository"
 
 	"fiatjaf.com/nostr"
 )
@@ -118,14 +119,14 @@ func (t *transport) publishRevisions(ctx context.Context, signer nostr.Signer, d
 	for _, value := range revision.pointers {
 		target, err := resolve.PullRequest(ctx, value, t.client)
 		if err == nil {
-			if seen[target.Root.ID] {
+			if seen[target.EventID] {
 				continue
 			}
-			seen[target.Root.ID] = true
-			var previous nostr.Timestamp
-			previous, err = target.CheckUpdate(ctx, pubkey, t.client, nil)
+			seen[target.EventID] = true
+			var pr repository.PullRequest
+			pr, err = target.CheckUpdate(ctx, pubkey, t.client)
 			if err == nil {
-				err = publish.Revision(ctx, signer, target.Root, target.Address, target.Repository, revision.commit, t.endpoint, t.client, previous)
+				err = publish.Revision(ctx, signer, pr, target.Address, target.Repository, revision.commit, t.endpoint, t.client)
 			}
 		}
 		if err != nil {

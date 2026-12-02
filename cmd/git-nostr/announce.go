@@ -15,6 +15,7 @@ import (
 	"git-nostr.dev/internal/relay"
 	"git-nostr.dev/internal/resolve"
 	"git-nostr.dev/internal/signing"
+	"git-nostr.dev/repository"
 )
 
 var announceCmd = &cobra.Command{
@@ -36,7 +37,7 @@ func announce(cmd *cobra.Command, _ []string, client relay.Client) error {
 		return fmt.Errorf("read origin: %w", err)
 	}
 
-	address, err := resolve.RepositoryAddress(ctx, origin)
+	address, err := repository.ResolveURL(ctx, origin)
 	if err != nil {
 		return fmt.Errorf("resolve origin: %w", err)
 	}

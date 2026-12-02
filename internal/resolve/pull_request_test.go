@@ -18,16 +18,16 @@ func TestPullRequest(t *testing.T) {
 	pointer := nip19.EncodeNevent(nostr.ID{1}, nil, nostr.ZeroPK)
 	client := pullRequestClient{}
 	pr, err := PullRequest(t.Context(), pointer, client)
-	if err != nil || pr.Root.ID != (nostr.ID{1}) || pr.Address.Identifier != "project" ||
+	if err != nil || pr.EventID != (nostr.ID{1}) || pr.Address.Identifier != "project" ||
 		pr.Address.PublicKey != fixtureRepositoryOwner || pr.Repository.ID != "" {
 		t.Fatalf("PullRequest = %+v, %v", pr, err)
 	}
-	if _, err := pr.CheckUpdate(t.Context(), nostr.PubKey{3}, nil, nil); err == nil ||
-		!strings.Contains(err.Error(), "not authorized") {
+	if _, err := pr.CheckUpdate(t.Context(), nostr.PubKey{3}, client); err == nil ||
+		!strings.Contains(err.Error(), "may not update") {
 		t.Fatalf("CheckUpdate for unrelated signer = %v", err)
 	}
-	if _, err := pr.CheckUpdate(t.Context(), fixtureRepositoryOwner, client, nil); err == nil ||
-		!strings.Contains(err.Error(), "closed or applied") {
+	if _, err := pr.CheckUpdate(t.Context(), fixtureRepositoryOwner, client); err == nil ||
+		!strings.Contains(err.Error(), "may not update") {
 		t.Fatalf("CheckUpdate for owner of closed PR = %v", err)
 	}
 }

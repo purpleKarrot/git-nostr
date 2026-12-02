@@ -56,30 +56,25 @@ func (r *Repository) Apply(event nostr.Event) error {
 			event.Tags = event.Tags.CloneDeep()
 			r.announcement = &event
 		}
-	case nostr.KindGitPullRequest:
-		matches, err := r.matchesPRTarget(event.Tags)
-		if err != nil || !matches {
-			return err
-		}
-		request := r.request(event.ID)
-		event.Tags = event.Tags.CloneDeep()
-		request.root = &event
-	case nostr.KindGitPullRequestUpdate:
-		matches, err := r.matchesPRTarget(event.Tags)
-		if err != nil || !matches {
-			return err
-		}
-		root := singleTag(event.Tags, "E")
-		if len(root) < 2 {
-			return errors.New("PR update must identify one original PR")
-		}
-		id, err := nostr.IDFromHex(root[1])
+	case nostr.KindGitPullRequest, nostr.KindGitPullRequestUpdate:
+		address, err := PullRequestTarget(event)
 		if err != nil {
 			return err
 		}
-		request := r.request(id)
+		if address.PublicKey != r.owner || address.Identifier != r.id {
+			return nil
+		}
+		if event.Kind == nostr.KindGitPullRequest {
+			event.Tags = event.Tags.CloneDeep()
+			r.request(event.ID).root = &event
+			return nil
+		}
+		root, err := PullRequestUpdateRoot(event)
+		if err != nil {
+			return err
+		}
 		event.Tags = event.Tags.CloneDeep()
-		request.updates[event.ID] = event
+		r.request(root.ID).updates[event.ID] = event
 	case nostr.KindStatusOpen, nostr.KindStatusApplied, nostr.KindStatusClosed, nostr.KindStatusDraft:
 		event.Tags = event.Tags.CloneDeep()
 		for _, tag := range event.Tags {
@@ -92,21 +87,6 @@ func (r *Repository) Apply(event nostr.Event) error {
 		}
 	}
 	return nil
-}
-
-// matchesPRTarget distinguishes malformed repository links from valid links
-// to a different repository.
-func (r *Repository) matchesPRTarget(tags nostr.Tags) (bool, error) {
-	target := singleTag(tags, "a")
-	if len(target) < 2 {
-		return false, errors.New("PR event must identify exactly one target repository")
-	}
-	address, err := nostr.ParseAddrString(target[1])
-	if err != nil || address.Kind != nostr.KindRepositoryAnnouncement ||
-		address.Identifier == "" || address.AsTagReference() != target[1] {
-		return false, errors.New("invalid PR target repository address")
-	}
-	return address.PublicKey == r.owner && address.Identifier == r.id, nil
 }
 
 // Announcement returns a detached copy of the effective announcement, if known.

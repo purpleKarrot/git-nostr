@@ -11,6 +11,7 @@ import (
 	"git-nostr.dev/internal/git"
 	"git-nostr.dev/internal/relay"
 	"git-nostr.dev/internal/resolve"
+	"git-nostr.dev/repository"
 )
 
 var setPushURLCmd = &cobra.Command{
@@ -42,7 +43,7 @@ func setPushURL(cmd *cobra.Command, args []string, client relay.Client) error {
 	if err != nil {
 		return fmt.Errorf("read origin: %w", err)
 	}
-	address, err := resolve.RepositoryAddress(ctx, origin)
+	address, err := repository.ResolveURL(ctx, origin)
 	if err != nil {
 		return fmt.Errorf("resolve origin: %w", err)
 	}

@@ -58,15 +58,15 @@ func prCheckout(cmd *cobra.Command, args []string, client relay.Client) error {
 	if branch == "" {
 		branch = revision.BranchName
 		if branch == "" {
-			branch = "pr-" + revision.ID.Hex()[:8]
+			branch = "pr-" + revision.EventID.Hex()[:8]
 		}
 	}
 
-	if err := git.FetchPullRequestTip(ctx, revision.Commit, revision.Clone); err != nil {
+	if err := git.FetchPullRequestTip(ctx, revision.Revision.Commit, revision.Revision.CloneURLs); err != nil {
 		return err
 	}
 
-	if err := git.CheckoutNewBranch(ctx, branch, revision.Commit); err != nil {
+	if err := git.CheckoutNewBranch(ctx, branch, revision.Revision.Commit); err != nil {
 		return err
 	}
 

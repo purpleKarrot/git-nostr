@@ -5,25 +5,26 @@ package resolve
 import (
 	"context"
 	"errors"
-	"slices"
 
 	"git-nostr.dev/internal/relay"
+	"git-nostr.dev/repository"
 
 	"fiatjaf.com/nostr"
 	"fiatjaf.com/nostr/nip34"
 )
 
-// PR holds the original verified pull request, its repository address,
+// PR holds a pull request ID, its target repository address,
 // and the repository announcement when one was found.
 type PR struct {
-	// Root is the verified original pull request event.
-	Root nostr.Event
+	// EventID identifies the original pull request.
+	EventID nostr.ID
 
 	// Address identifies the PR's target repository.
 	Address nostr.EntityPointer
 
 	// Repository is the target announcement, or the zero value if unavailable.
 	Repository nip34.Repository
+	state      *repository.Repository
 }
 
 // PullRequest resolves the nevent of an original PR and loads the
@@ -38,134 +39,61 @@ func PullRequest(ctx context.Context, nevent string, client relay.Client) (*PR, 
 	if err != nil {
 		return nil, err
 	}
-	address, err := pullRequestAddress(root)
+	pr, err := newPullRequest(root)
 	if err != nil {
 		return nil, err
 	}
-	repo, err := AnnouncementAtAddress(ctx, address, client)
-	if err != nil && !errors.Is(err, ErrAnnouncementNotFound) {
+	if err := fetchAndApply(ctx, pr.state, client.WithRelays(pr.Address.RelayHints()), pr.Address.AsFilter()); err != nil {
 		return nil, err
 	}
-	return &PR{Root: root, Address: address, Repository: repo}, nil
+	pr.Repository, _ = pr.state.Announcement()
+	return pr, nil
 }
 
-// CheckUpdate verifies that pubkey may revise the PR and that its latest
-// authorized status permits an update. It reads status and revisions using
-// the repository address's usable hints, with the client's relays as fallback.
+func newPullRequest(root nostr.Event) (*PR, error) {
+	if root.Kind != nostr.KindGitPullRequest {
+		return nil, errors.New("expected an original pull request event")
+	}
+	address, err := repository.PullRequestTarget(root)
+	if err != nil {
+		return nil, err
+	}
+	state, err := repository.New(address.PublicKey, address.Identifier)
+	if err != nil {
+		return nil, err
+	}
+	if err := state.Apply(root); err != nil {
+		return nil, err
+	}
+	return &PR{EventID: root.ID, Address: address, state: state}, nil
+}
+
+// CheckUpdate verifies that pubkey may update the PR. It reads status and
+// revisions using the repository address's usable hints, with the client's
+// relays as fallback.
 //
-// If checkTip is supplied, it receives the latest eligible Git tip, which may
-// be the original PR tip. Lookup, tip validation, and callback errors are
-// returned to the caller. On success, CheckUpdate returns the timestamp of
-// the newest eligible revision, or zero if no revision was found.
-func (pr *PR) CheckUpdate(ctx context.Context, pubkey nostr.PubKey, client relay.Client, checkTip func(PullRequestTip) error) (nostr.Timestamp, error) {
-	if !pr.mayRevise(pubkey) {
-		return 0, errors.New("signer is not authorized to update the PR")
-	}
-	id := pr.Root.ID.Hex()
-	statusKinds := []nostr.Kind{
-		nostr.KindStatusOpen,
-		nostr.KindStatusApplied,
-		nostr.KindStatusClosed,
-		nostr.KindStatusDraft,
-	}
+// It returns the pull request with its current revision, if known.
+func (pr *PR) CheckUpdate(ctx context.Context, pubkey nostr.PubKey, client relay.Client) (repository.PullRequest, error) {
+	id := pr.EventID.Hex()
 	reader := client.WithRelays(pr.Address.Relays)
-	statuses, err := reader.Fetch(ctx, nostr.Filter{
-		Kinds: statusKinds,
+	if err := fetchAndApply(ctx, pr.state, reader, nostr.Filter{
+		Kinds: []nostr.Kind{nostr.KindStatusOpen, nostr.KindStatusApplied, nostr.KindStatusClosed, nostr.KindStatusDraft},
 		Tags:  nostr.TagMap{"e": {id}},
-	})
-	if err != nil {
-		return 0, err
+	}); err != nil {
+		return repository.PullRequest{}, err
 	}
-	status := pr.latestStatus(statuses)
-	if status == nostr.KindStatusApplied || status == nostr.KindStatusClosed {
-		return 0, errors.New("PR is closed or applied")
+	if !pr.state.CanUpdatePR(pr.EventID, pubkey) {
+		return repository.PullRequest{}, errors.New("signer may not update this pull request")
 	}
-
-	newest, tip, err := pr.latestRevision(ctx, reader)
-	if err != nil {
-		return 0, err
+	if err := pr.fetchRevisions(ctx, reader); err != nil {
+		return repository.PullRequest{}, err
 	}
-	if checkTip != nil {
-		if newest == nil {
-			tip, err = parseTip(pr.Root)
-			if err != nil {
-				return 0, err
-			}
-		}
-		if err := checkTip(tip); err != nil {
-			return 0, err
-		}
-	}
-	if newest != nil {
-		return newest.CreatedAt, nil
-	}
-	return 0, nil
+	return pr.state.PullRequests()[pr.EventID], nil
 }
 
-func (pr *PR) latestRevision(ctx context.Context, reader relay.Client) (*nostr.Event, PullRequestTip, error) {
-	events, err := reader.Fetch(ctx, nostr.Filter{
+func (pr *PR) fetchRevisions(ctx context.Context, reader relay.Client) error {
+	return fetchAndApply(ctx, pr.state, reader, nostr.Filter{
 		Kinds: []nostr.Kind{nostr.KindGitPullRequestUpdate},
-		Tags:  nostr.TagMap{"E": {pr.Root.ID.Hex()}},
+		Tags:  nostr.TagMap{"E": {pr.EventID.Hex()}},
 	})
-	if err != nil {
-		return nil, PullRequestTip{}, err
-	}
-	var newest *nostr.Event
-	var tip PullRequestTip
-	for _, event := range events {
-		if newest != nil && !nostr.IsOlder(*newest, event) {
-			continue
-		}
-		if candidate, ok := pr.eligibleRevision(event); ok {
-			newest, tip = &event, candidate
-		}
-	}
-	return newest, tip, nil
-}
-
-func (pr *PR) eligibleRevision(event nostr.Event) (PullRequestTip, bool) {
-	if !tagMatches(event.Tags, "E", pr.Root.ID.Hex()) || !tagMatches(event.Tags, "P", pr.Root.PubKey.Hex()) ||
-		!tagMatches(event.Tags, "a", pr.Address.AsTagReference()) {
-		return PullRequestTip{}, false
-	}
-	if !pr.mayRevise(event.PubKey) {
-		return PullRequestTip{}, false
-	}
-	tip, err := parseTip(event)
-	return tip, err == nil
-}
-
-func (pr *PR) mayRevise(signer nostr.PubKey) bool {
-	return signer == pr.Root.PubKey || signer == pr.Address.PublicKey ||
-		hasGrant(pr.Repository.Event.Tags, signer, "update-pr", "*")
-}
-
-func (pr *PR) latestStatus(events []nostr.Event) nostr.Kind {
-	var latest *nostr.Event
-	id := pr.Root.ID.Hex()
-	for _, event := range events {
-		linked := slices.ContainsFunc(event.Tags, func(tag nostr.Tag) bool {
-			return len(tag) >= 4 && tag[0] == "e" && tag[1] == id && tag[3] == "root"
-		})
-		if !linked || !pr.maySetStatus(event.PubKey) {
-			continue
-		}
-		if latest == nil || nostr.IsOlder(*latest, event) {
-			latest = &event
-		}
-	}
-	if latest == nil {
-		return nostr.KindStatusOpen
-	}
-	return latest.Kind
-}
-
-func (pr *PR) maySetStatus(signer nostr.PubKey) bool {
-	if signer == pr.Root.PubKey || signer == pr.Address.PublicKey {
-		return true
-	}
-	if pr.Repository.Event.Tags.Has("permissions") {
-		return hasGrant(pr.Repository.Event.Tags, signer, "set-status", "lifecycle")
-	}
-	return slices.Contains(pr.Repository.Maintainers, signer)
 }

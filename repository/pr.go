@@ -3,6 +3,7 @@
 package repository
 
 import (
+	"errors"
 	"slices"
 
 	"fiatjaf.com/nostr"
@@ -11,17 +12,19 @@ import (
 
 // PullRequest contains the author's identity, proposed revision, and lifecycle status.
 type PullRequest struct {
-	Author    nostr.PubKey
-	Revision  Revision
-	Status    Status
-	CreatedAt nostr.Timestamp
+	Author     nostr.PubKey
+	EventID    nostr.ID
+	BranchName string
+	Revision   Revision
+	Status     Status
+	CreatedAt  nostr.Timestamp
 }
 
 // Revision identifies a proposed Git commit and the event that advertised it.
 type Revision struct {
-	Commit    string
-	EventID   nostr.ID
 	Author    nostr.PubKey
+	EventID   nostr.ID
+	Commit    string
 	CloneURLs []string
 	CreatedAt nostr.Timestamp
 }
@@ -31,6 +34,48 @@ type Status struct {
 	Kind      nostr.Kind
 	EventID   nostr.ID
 	CreatedAt nostr.Timestamp
+}
+
+// PullRequestTarget returns the target repository address and optional relay hint
+// from a PR or PR update. It parses the link without verifying the event.
+func PullRequestTarget(event nostr.Event) (nostr.EntityPointer, error) {
+	if event.Kind != nostr.KindGitPullRequest && event.Kind != nostr.KindGitPullRequestUpdate {
+		return nostr.EntityPointer{}, errors.New("expected a PR or PR update event")
+	}
+	tag := singleTag(event.Tags, "a")
+	if len(tag) < 2 {
+		return nostr.EntityPointer{}, errors.New("PR event must identify exactly one target repository")
+	}
+	address, err := nostr.ParseAddrString(tag[1])
+	if err != nil || address.Kind != nostr.KindRepositoryAnnouncement ||
+		address.Identifier == "" || address.AsTagReference() != tag[1] {
+		return nostr.EntityPointer{}, errors.New("invalid PR target repository address")
+	}
+	if len(tag) >= 3 && tag[2] != "" {
+		address.Relays = []string{tag[2]}
+	}
+	return address, nil
+}
+
+// PullRequestUpdateRoot returns the original PR ID and optional relay hint
+// from a PR update. It parses the link without verifying the event.
+func PullRequestUpdateRoot(event nostr.Event) (nostr.EventPointer, error) {
+	if event.Kind != nostr.KindGitPullRequestUpdate {
+		return nostr.EventPointer{}, errors.New("expected a PR update event")
+	}
+	tag := singleTag(event.Tags, "E")
+	if len(tag) < 2 {
+		return nostr.EventPointer{}, errors.New("PR update must identify one original PR")
+	}
+	id, err := nostr.IDFromHex(tag[1])
+	if err != nil || id.Hex() != tag[1] {
+		return nostr.EventPointer{}, errors.New("invalid original PR event ID")
+	}
+	pointer := nostr.EventPointer{ID: id}
+	if len(tag) >= 3 && tag[2] != "" {
+		pointer.Relays = []string{tag[2]}
+	}
+	return pointer, nil
 }
 
 type pullRequestEvents struct {
@@ -61,22 +106,32 @@ func (r *Repository) PullRequests() map[nostr.ID]PullRequest {
 		if events.root == nil {
 			continue
 		}
+		var branchName string
+		if tag := events.root.Tags.Find("branch-name"); len(tag) >= 2 {
+			branchName = tag[1]
+		}
 		requests[id] = PullRequest{
-			Author:    events.root.PubKey,
-			Revision:  r.revision(events),
-			Status:    r.status(events, announcement),
-			CreatedAt: events.root.CreatedAt,
+			EventID:    id,
+			Author:     events.root.PubKey,
+			BranchName: branchName,
+			Revision:   r.revision(events),
+			Status:     r.status(events, announcement),
+			CreatedAt:  events.root.CreatedAt,
 		}
 	}
 	return requests
 }
 
-// CanUpdatePR reports whether the signer is the author or repository owner
-// for the given original pull request ID, regardless of lifecycle status.
-// It returns false if the original pull request is unknown.
+// CanUpdatePR reports whether signer may update the pull request identified by
+// its original event ID, based on the events applied so far.
 func (r *Repository) CanUpdatePR(id nostr.ID, signer nostr.PubKey) bool {
 	request := r.requests[id]
-	return request != nil && request.root != nil && r.canRevise(signer, request.root.PubKey)
+	if request == nil || request.root == nil || !r.canRevise(signer, request.root.PubKey) {
+		return false
+	}
+	announcement, _ := r.Announcement()
+	kind := r.status(request, announcement).Kind
+	return kind != nostr.KindStatusClosed && kind != nostr.KindStatusApplied
 }
 
 func (r *Repository) canRevise(signer, author nostr.PubKey) bool {
@@ -89,7 +144,7 @@ func (r *Repository) revision(request *pullRequestEvents) Revision {
 	var newest *nostr.Event
 	var selected Revision
 	for _, event := range request.updates {
-		if !tagMatches(event.Tags, "E", root.ID.Hex()) || !tagMatches(event.Tags, "P", author) ||
+		if !tagMatches(event.Tags, "P", author) ||
 			!r.canRevise(event.PubKey, root.PubKey) ||
 			(newest != nil && !nostr.IsOlder(*newest, event)) {
 			continue

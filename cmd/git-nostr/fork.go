@@ -20,6 +20,7 @@ import (
 	"git-nostr.dev/internal/relay"
 	"git-nostr.dev/internal/resolve"
 	"git-nostr.dev/internal/signing"
+	"git-nostr.dev/repository"
 )
 
 var forkCmd = &cobra.Command{
@@ -130,7 +131,7 @@ func fork(cmd *cobra.Command, args []string, client relay.Client) error {
 			return errors.New("an existing announcement at the fork address has a different upstream")
 		}
 		if configured {
-			pointer, err := resolve.RepositoryAddress(ctx, origin)
+			pointer, err := repository.ResolveURL(ctx, origin)
 			if err != nil || pointer.AsTagReference() != address.AsTagReference() {
 				return errors.New("cannot attach the existing fork while upstream is already configured")
 			}
@@ -210,7 +211,7 @@ func configureRemotes(ctx context.Context, forkURL string) error {
 }
 
 func forkIdentity(ctx context.Context, source, id string) (string, nostr.Tag, error) {
-	address, err := resolve.RepositoryAddress(ctx, source)
+	address, err := repository.ResolveURL(ctx, source)
 	if err == nil {
 		if id == "" {
 			id = address.Identifier
