@@ -86,22 +86,21 @@ func dispatch(ctx context.Context, t *transport, command, args string) error {
 	case "option":
 		return t.option(args)
 	case "list":
-		return t.list(ctx, args)
+		return t.list(ctx)
 	case "fetch", "push":
-		return appendRequest(t, command, args)
+		appendRequest(t, command, args)
+		return nil
 	default:
 		return fmt.Errorf("unsupported remote-helper command %q", command)
 	}
 }
 
-func appendRequest(t *transport, command, arg string) error {
+func appendRequest(t *transport, command, arg string) {
 	if t.batchCommand != "" && t.batchCommand != command {
-		return fmt.Errorf("unexpected %s request in %s batch",
-			command, t.batchCommand)
+		panic("mixed remote-helper batch")
 	}
 	t.batchCommand = command
 	t.batch = append(t.batch, arg)
-	return nil
 }
 
 func (t *transport) finish(ctx context.Context) error {

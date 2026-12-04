@@ -17,6 +17,9 @@ import (
 // PatchSeries publishes the series in order and returns its final event pointer.
 // If supplied, warn reports partial relay failures while the series can continue.
 func PatchSeries(ctx context.Context, signer nostr.Signer, target nip34.Repository, client relay.Client, patches []string, warn func(error)) (string, error) {
+	if len(patches) == 0 {
+		panic("empty patch series")
+	}
 	publisher := client.WithRelays(target.Relays)
 	var last nostr.Event
 	var lastRelays []string

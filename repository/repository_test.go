@@ -12,10 +12,7 @@ import (
 func TestApplySeparatesUnrelatedEventsFromMalformedLinks(t *testing.T) {
 	owner := (nostr.SecretKey{31: 1}).Public()
 	address := nostr.EntityPointer{Kind: nostr.KindRepositoryAnnouncement, PublicKey: owner, Identifier: "project"}
-	repo, err := repository.New(address.PublicKey, address.Identifier)
-	if err != nil {
-		t.Fatal(err)
-	}
+	repo := repository.New(address.PublicKey, address.Identifier)
 	other := address
 	other.Identifier = "other"
 	for _, tc := range []struct {

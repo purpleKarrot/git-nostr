@@ -54,7 +54,7 @@ func LookupCredential(ctx context.Context, credentialURL, username string) (*str
 // runCredential invokes Git outside the caller's repository and keeps credential data on stdin.
 func runCredential(ctx context.Context, credentialURL, username, passwordField string, args ...string) ([]byte, error) {
 	if credentialURL == "" || username == "" || strings.ContainsAny(credentialURL+username, "\x00\r\n") {
-		return nil, errors.New("invalid credential address")
+		panic("invalid credential address")
 	}
 	dir, err := os.MkdirTemp("", "git-nostr-credential-")
 	if err != nil {

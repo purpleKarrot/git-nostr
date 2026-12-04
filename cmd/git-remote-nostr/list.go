@@ -13,9 +13,9 @@ import (
 	"git-nostr.dev/internal/resolve"
 )
 
-func (t *transport) list(ctx context.Context, args string) error {
-	if t.batchCommand != "" || (args != "" && args != "for-push") {
-		return errors.New("unexpected list request")
+func (t *transport) list(ctx context.Context) error {
+	if t.batchCommand != "" {
+		panic("list requested during a batch")
 	}
 	if t.source == nil {
 		source, err := resolve.GitURL(ctx, t.url, t.client)

@@ -14,10 +14,7 @@ import (
 func TestRefsResolveOwnerState(t *testing.T) {
 	owner := (nostr.SecretKey{31: 1}).Public()
 	other := (nostr.SecretKey{31: 2}).Public()
-	repo, err := repository.New(owner, "project")
-	if err != nil {
-		t.Fatal(err)
-	}
+	repo := repository.New(owner, "project")
 
 	commit := strings.Repeat("a", 40)
 	next := strings.Repeat("b", 64)

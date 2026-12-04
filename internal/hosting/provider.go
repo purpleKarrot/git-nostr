@@ -8,7 +8,6 @@ import (
 	"fmt"
 
 	"git-nostr.dev/internal/git"
-	"git-nostr.dev/internal/metadata"
 	"git-nostr.dev/internal/relay"
 
 	"fiatjaf.com/nostr"
@@ -28,10 +27,8 @@ type backend interface {
 
 // Repository returns announcement defaults without contacting the host.
 // Its first clone URL identifies the repository created by Provision.
+// The caller must supply a validated repository name.
 func (p Provider) Repository(id string) (nip34.Repository, error) {
-	if err := metadata.ValidateRepositoryName(id); err != nil {
-		return nip34.Repository{}, err
-	}
 	cloneURL, err := p.backend.cloneURL(id)
 	if err != nil {
 		return nip34.Repository{}, err
@@ -46,10 +43,8 @@ func (p Provider) Repository(id string) (nip34.Repository, error) {
 
 // Provision creates a bare repository.
 // An empty initialBranch lets the host choose the default.
+// The caller must supply a validated repository name.
 func (p Provider) Provision(ctx context.Context, id, initialBranch string) error {
-	if err := metadata.ValidateRepositoryName(id); err != nil {
-		return err
-	}
 	return p.backend.provision(ctx, id, initialBranch)
 }
 

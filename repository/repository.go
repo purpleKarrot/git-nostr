@@ -21,15 +21,15 @@ type Repository struct {
 }
 
 // New creates a Repository for the given owner and nonempty identifier.
-func New(owner nostr.PubKey, id string) (*Repository, error) {
+func New(owner nostr.PubKey, id string) *Repository {
 	if id == "" {
-		return nil, errors.New("repository identifier is required")
+		panic("repository identifier is required")
 	}
 	return &Repository{
 		owner:    owner,
 		id:       id,
 		requests: make(map[nostr.ID]*pullRequestEvents),
-	}, nil
+	}
 }
 
 // Apply accepts an event whose ID and signature the caller has verified.

@@ -58,10 +58,7 @@ func newPullRequest(root nostr.Event) (*PR, error) {
 	if err != nil {
 		return nil, err
 	}
-	state, err := repository.New(address.PublicKey, address.Identifier)
-	if err != nil {
-		return nil, err
-	}
+	state := repository.New(address.PublicKey, address.Identifier)
 	if err := state.Apply(root); err != nil {
 		return nil, err
 	}

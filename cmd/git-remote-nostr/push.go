@@ -21,23 +21,17 @@ import (
 func pushRefs(ctx context.Context, t *transport, refspecs []string) error {
 	destinations := make([]string, 0, len(refspecs))
 	for _, spec := range refspecs {
-		if spec == "" || strings.ContainsAny(spec, " \t") {
-			return errors.New("invalid push request")
-		}
-		_, ref, ok := strings.Cut(spec, ":")
-		if !ok || !strings.HasPrefix(ref, "refs/") {
-			return fmt.Errorf("invalid push refspec %q", spec)
-		}
+		_, ref, _ := strings.Cut(spec, ":")
 		destinations = append(destinations, ref)
 	}
 	if t.source == nil {
-		return errors.New("push requested before endpoint selection")
+		panic("push requested before endpoint selection")
 	}
 	if t.source.ReadOnly {
-		return errors.New("Nostr event URLs are fetch-only")
+		panic("push requested for a fetch-only URL")
 	}
 	if t.endpoint == "" {
-		return errors.New("push requested before endpoint selection")
+		panic("push requested before endpoint selection")
 	}
 	options := git.PushOptions{Output: t.output, DryRun: t.dryRun, Atomic: t.atomic}
 	preparedRefspecs := make([]string, 0, len(refspecs))

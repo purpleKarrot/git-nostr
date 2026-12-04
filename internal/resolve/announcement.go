@@ -44,10 +44,7 @@ func AnnouncementAtAddress(ctx context.Context, address nostr.EntityPointer, cli
 	if address.Kind != nostr.KindRepositoryAnnouncement {
 		return nip34.Repository{}, errors.New("expected a repository announcement address")
 	}
-	state, err := repository.New(address.PublicKey, address.Identifier)
-	if err != nil {
-		return nip34.Repository{}, err
-	}
+	state := repository.New(address.PublicKey, address.Identifier)
 	if err := fetchAndApply(ctx, state, client.WithRelays(address.RelayHints()), address.AsFilter()); err != nil {
 		return nip34.Repository{}, err
 	}
@@ -58,10 +55,7 @@ func AnnouncementAtAddress(ctx context.Context, address nostr.EntityPointer, cli
 }
 
 func parseAnnouncement(event nostr.Event) (nip34.Repository, error) {
-	state, err := repository.New(event.PubKey, event.Tags.GetD())
-	if err != nil {
-		return nip34.Repository{}, err
-	}
+	state := repository.New(event.PubKey, event.Tags.GetD())
 	if err := state.Apply(event); err != nil {
 		return nip34.Repository{}, err
 	}

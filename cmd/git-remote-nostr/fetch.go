@@ -13,15 +13,12 @@ import (
 
 func fetchObjects(ctx context.Context, t *transport, requests []string) error {
 	if t.source == nil {
-		return errors.New("fetch requested before endpoint selection")
+		panic("fetch requested before endpoint selection")
 	}
 	tip := t.source.Commit
-	ids, err := fetchObjectIDs(requests, tip)
-	if err != nil {
-		return err
-	}
+	ids := fetchObjectIDs(requests, tip)
 	if t.endpoint == "" && tip == "" {
-		return errors.New("fetch requested before endpoint selection")
+		panic("fetch requested before endpoint selection")
 	}
 	if t.cloning && t.source.Upstream != "" {
 		if err := restoreUpstream(ctx, t.source.Upstream); err != nil {
@@ -35,7 +32,7 @@ func fetchObjects(ctx context.Context, t *transport, requests []string) error {
 	} else if err := git.FetchNetworkObjects(ctx, t.endpoint, ids, t.output); err != nil {
 		return fmt.Errorf("fetch from %s: %w", t.endpoint, err)
 	}
-	_, err = fmt.Fprintln(t.out)
+	_, err := fmt.Fprintln(t.out)
 	return err
 }
 
@@ -55,18 +52,14 @@ func restoreUpstream(ctx context.Context, upstream string) error {
 	return git.AddRemote(ctx, "", "upstream", upstream)
 }
 
-func fetchObjectIDs(requests []string, tip string) ([]string, error) {
+func fetchObjectIDs(requests []string, tip string) []string {
 	ids := make([]string, 0, len(requests))
 	for _, args := range requests {
-		id, ref, ok := strings.Cut(args, " ")
-		if !ok || !git.IsObjectID(id) ||
-			ref == "" || strings.ContainsAny(ref, " \t") {
-			return nil, errors.New("invalid fetch request")
-		}
+		id, _, _ := strings.Cut(args, " ")
 		if tip != "" && id != tip {
-			return nil, errors.New("invalid object ID in fetch request")
+			panic("fetch requested an object other than the advertised tip")
 		}
 		ids = append(ids, id)
 	}
-	return ids, nil
+	return ids
 }

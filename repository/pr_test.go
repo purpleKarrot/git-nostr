@@ -18,10 +18,7 @@ func TestPullRequestsIgnoreNonstandardGrants(t *testing.T) {
 	maintainer := nostr.SecretKey{31: 4}
 	pointer := nostr.EntityPointer{Kind: nostr.KindRepositoryAnnouncement, PublicKey: owner.Public(), Identifier: "project"}
 	address := pointer.AsTagReference()
-	repo, err := repository.New(pointer.PublicKey, pointer.Identifier)
-	if err != nil {
-		t.Fatal(err)
-	}
+	repo := repository.New(pointer.PublicKey, pointer.Identifier)
 	sign := func(key nostr.SecretKey, kind nostr.Kind, at nostr.Timestamp, tags nostr.Tags) nostr.Event {
 		t.Helper()
 		event := nostr.Event{Kind: kind, CreatedAt: at, Tags: tags}
