@@ -79,6 +79,55 @@ func TestClient(t *testing.T) {
 	}
 }
 
+// TestUnavailableRelay checks that connection failures are shared between selections.
+func TestUnavailableRelay(t *testing.T) {
+	pool := nostr.NewPool()
+	defer pool.Close("test finished")
+	var attempts atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempts.Add(1)
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+	}))
+	defer server.Close()
+	unavailable := "ws" + strings.TrimPrefix(server.URL, "http")
+	healthy, _ := testRelay(t, nostr.Generate(), nostr.Event{Kind: 1, Content: "healthy"})
+	client, err := NewClient(pool, []string{unavailable, healthy})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	events, err := client.WithRelays(nil).Fetch(t.Context(), nostr.Filter{Kinds: []nostr.Kind{1}})
+	if err != nil || len(events) != 1 {
+		t.Fatalf("Fetch = %v, %v", events, err)
+	}
+	events, err = client.WithRelays(nil).Fetch(t.Context(), nostr.Filter{Kinds: []nostr.Kind{42}})
+	if err != nil || len(events) != 0 {
+		t.Fatalf("empty Fetch = %v, %v", events, err)
+	}
+	if _, err := client.WithRelays([]string{unavailable}).Fetch(t.Context(), nostr.Filter{}); err == nil {
+		t.Fatal("expected failure when no relay is reachable")
+	}
+	if attempts.Load() != 1 || len(client.URLs()) != 2 {
+		t.Fatalf("connection attempts = %d, original selection = %v", attempts.Load(), client.URLs())
+	}
+}
+
+// TestPartialFetch checks that a stalled subscription does not invalidate a completed one.
+func TestPartialFetch(t *testing.T) {
+	pool := nostr.NewPool()
+	defer pool.Close("test finished")
+	healthy, _ := testRelay(t, nostr.Generate(), nostr.Event{Kind: 1, Content: "healthy"})
+	stalled, _ := testRelay(t, nostr.Generate(), nostr.Event{Kind: 1})
+	client, err := NewClient(pool, []string{healthy, stalled})
+	if err != nil {
+		t.Fatal(err)
+	}
+	events, err := client.Fetch(t.Context(), nostr.Filter{Kinds: []nostr.Kind{1}})
+	if err != nil || len(events) != 1 {
+		t.Fatalf("Fetch = %v, %v", events, err)
+	}
+}
+
 // TestClientRejectsInvalidEvents checks ID and signature validation on relay responses.
 func TestClientRejectsInvalidEvents(t *testing.T) {
 	pool := nostr.NewPool()

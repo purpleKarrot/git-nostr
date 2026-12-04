@@ -31,7 +31,7 @@ type Client interface {
 	// URLs returns a copy of the selected relay URLs.
 	URLs() []string
 
-	// Fetch returns verified events matching filter, with partial results on timeout.
+	// Fetch returns verified events matching filter if any relay completes the query.
 	Fetch(ctx context.Context, filter nostr.Filter) ([]nostr.Event, error)
 
 	// FetchEvent returns the verified event with the requested ID.
@@ -132,48 +132,104 @@ func (c *client) connect(ctx context.Context) ([]*nostr.Relay, error) {
 }
 
 func (c *client) Fetch(ctx context.Context, filter nostr.Filter) ([]nostr.Event, error) {
-	if _, err := c.connect(ctx); err != nil {
+	return c.fetch(ctx, filter, false)
+}
+
+func (c *client) FetchEvent(ctx context.Context, id nostr.ID) (nostr.Event, error) {
+	events, err := c.fetch(ctx, nostr.Filter{IDs: []nostr.ID{id}}, true)
+	if err != nil {
+		return nostr.Event{}, err
+	}
+	if len(events) == 0 {
+		return nostr.Event{}, fmt.Errorf("verified event %s not found", id.Hex())
+	}
+	return events[0], nil
+}
+
+func (c *client) fetch(ctx context.Context, filter nostr.Filter, first bool) ([]nostr.Event, error) {
+	relays, err := c.connect(ctx)
+	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
+	queryCtx, cancel := context.WithTimeout(ctx, fetchTimeout)
 	defer cancel()
+
+	type result struct {
+		relay  string
+		events []nostr.Event
+		err    error
+	}
+	results := make(chan result, len(relays))
+	for _, r := range relays {
+		go func() {
+			events, err := queryRelay(queryCtx, r, filter, first)
+			results <- result{r.URL, events, err}
+		}()
+	}
+
 	var events []nostr.Event
-	replies := c.pool.FetchMany(ctx, c.urls, filter, nostr.SubscriptionOptions{})
+	var failures []error
+	seen := make(map[nostr.ID]bool)
+	completed := false
+	for range relays {
+		r := <-results
+		if err := ctx.Err(); err != nil {
+			return events, err
+		}
+		if r.err != nil {
+			failures = append(failures, fmt.Errorf("query %s: %w", r.relay, r.err))
+		} else {
+			completed = true
+		}
+		for _, event := range r.events {
+			if first {
+				return []nostr.Event{event}, nil
+			}
+			if !seen[event.ID] {
+				events = append(events, event)
+				seen[event.ID] = true
+			}
+		}
+	}
+	if !completed {
+		return events, errors.Join(failures...)
+	}
+	return events, nil
+}
+
+func queryRelay(ctx context.Context, r *nostr.Relay, filter nostr.Filter, first bool) ([]nostr.Event, error) {
+	sub, err := r.Subscribe(ctx, filter, nostr.SubscriptionOptions{})
+	if err != nil {
+		return nil, err
+	}
+	defer sub.Unsub()
+
+	var events []nostr.Event
 	for {
 		select {
 		case <-ctx.Done():
 			return events, ctx.Err()
-		case response, ok := <-replies:
-			if !ok {
-				return events, ctx.Err()
+		case <-sub.Context.Done():
+			if err := ctx.Err(); err != nil {
+				return events, err
 			}
-			if response.Event.CheckID() {
-				events = append(events, response.Event)
-			}
-		}
-	}
-}
-
-func (c *client) FetchEvent(ctx context.Context, id nostr.ID) (nostr.Event, error) {
-	if _, err := c.connect(ctx); err != nil {
-		return nostr.Event{}, err
-	}
-	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
-	defer cancel()
-	replies := c.pool.FetchMany(ctx, c.urls, nostr.Filter{IDs: []nostr.ID{id}}, nostr.SubscriptionOptions{})
-	for {
-		select {
-		case <-ctx.Done():
-			return nostr.Event{}, ctx.Err()
-		case response, ok := <-replies:
+			return events, errors.New("subscription ended before EOSE")
+		case reason := <-sub.ClosedReason:
+			return events, fmt.Errorf("subscription closed: %s", reason)
+		case <-sub.EndOfStoredEvents:
+			return events, nil
+		case event, ok := <-sub.Events:
 			if !ok {
 				if err := ctx.Err(); err != nil {
-					return nostr.Event{}, err
+					return events, err
 				}
-				return nostr.Event{}, fmt.Errorf("verified event %s not found", id.Hex())
+				return events, errors.New("subscription ended before EOSE")
 			}
-			if response.Event.CheckID() {
-				return response.Event, nil
+			if event.CheckID() && filter.Matches(event) {
+				events = append(events, event)
+				if first {
+					return events, nil
+				}
 			}
 		}
 	}

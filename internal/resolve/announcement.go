@@ -41,8 +41,8 @@ func Announcement(ctx context.Context, destination string, client relay.Client) 
 // first and falls back to the client's relays when there are none.
 //
 // For events with the same timestamp, the lowest event ID wins. A completed
-// lookup without a valid match returns false. Fetch
-// errors are returned even if the relays supplied partial results.
+// lookup without a valid match returns false. Relay failures are tolerated
+// when at least one relay completes the lookup.
 func AnnouncementAtAddress(ctx context.Context, address nostr.EntityPointer, client relay.Client) (nip34.Repository, bool, error) {
 	if address.Kind != nostr.KindRepositoryAnnouncement {
 		return nip34.Repository{}, false, errors.New("expected a repository announcement address")
