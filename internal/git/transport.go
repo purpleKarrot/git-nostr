@@ -86,17 +86,17 @@ func RemoteRefs(ctx context.Context, endpoint string) ([]RemoteRef, error) {
 }
 
 // AdvertisesCommit reports whether an event-selected endpoint advertises the exact commit.
-func AdvertisesCommit(ctx context.Context, endpoint, commit string) bool {
+func AdvertisesCommit(ctx context.Context, endpoint, commit string) (bool, error) {
 	refs, err := RemoteRefs(ctx, endpoint)
 	if err != nil {
-		return false
+		return false, err
 	}
 	for _, ref := range refs {
 		if ref.ID == commit && ref.ID != "" {
-			return true
+			return true, nil
 		}
 	}
-	return false
+	return false, nil
 }
 
 // FetchNetworkObjects fetches objects from an event URL without updating local refs.

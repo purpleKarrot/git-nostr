@@ -7,9 +7,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 )
 
@@ -32,9 +32,25 @@ func ResolveCommit(ctx context.Context, ref string) (string, error) {
 }
 
 // HasCommit reports whether the object database contains the commit.
-func HasCommit(ctx context.Context, commit string) bool {
-	cmd := exec.CommandContext(ctx, "git", "cat-file", "-e", commit+"^{commit}")
-	return cmd.Run() == nil
+func HasCommit(ctx context.Context, commit string) (bool, error) {
+	if !IsObjectID(commit) {
+		return false, nil
+	}
+	object := commit + "^{commit}"
+	cmd := exec.CommandContext(ctx, "git", "cat-file", "--batch-check=%(objecttype)")
+	cmd.Stdin = strings.NewReader(object + "\n")
+	out, err := gitOutput(cmd)
+	if err != nil {
+		return false, err
+	}
+	switch trimLine(out) {
+	case "commit":
+		return true, nil
+	case object + " missing":
+		return false, nil
+	default:
+		return false, fmt.Errorf("unexpected Git object type for %s: %q", commit, trimLine(out))
+	}
 }
 
 // IsAncestor reports whether one commit is reachable from the other.
@@ -79,13 +95,17 @@ func RemoteURL(ctx context.Context, dir, remote string) (string, error) {
 	return trimLine(out), err
 }
 
-// LookupRemoteURL returns the fetch URL of a configured remote without printing
-// errors when the input may be a URL or another destination rather than a name.
-func LookupRemoteURL(ctx context.Context, remote string) (string, bool) {
-	cmd := exec.CommandContext(ctx, "git", "remote", "get-url", "--", remote)
-	cmd.Stderr = io.Discard
-	out, err := cmd.Output()
-	return trimLine(out), err == nil
+// LookupRemoteURL returns the effective fetch URL, if the remote exists.
+func LookupRemoteURL(ctx context.Context, remote string) (string, bool, error) {
+	remotes, err := Remotes(ctx, "")
+	if err != nil {
+		return "", false, err
+	}
+	if !slices.Contains(remotes, remote) {
+		return "", false, nil
+	}
+	url, err := RemoteURL(ctx, "", remote)
+	return url, err == nil, err
 }
 
 // RemoteURLs returns all effective fetch or push URLs for a configured remote.

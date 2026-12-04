@@ -36,7 +36,9 @@ func prOpen(cmd *cobra.Command, args []string, client relay.Client) error {
 		return err
 	}
 	lookup := destination
-	if url, ok := git.LookupRemoteURL(ctx, destination); ok {
+	if url, found, err := git.LookupRemoteURL(ctx, destination); err != nil {
+		return err
+	} else if found {
 		lookup = url
 	}
 	target, err := resolve.Announcement(ctx, lookup, client)
@@ -71,10 +73,17 @@ func pullRequestSource(ctx context.Context, branch, commit string, client relay.
 	if err != nil {
 		return "", fmt.Errorf("resolve PR source announcement: %w", err)
 	}
+	var failures []error
 	for _, endpoint := range source.Clone {
-		if git.AdvertisesCommit(ctx, endpoint, commit) {
+		advertised, err := git.AdvertisesCommit(ctx, endpoint, commit)
+		if err != nil {
+			failures = append(failures, err)
+		} else if advertised {
 			return endpoint, nil
 		}
+	}
+	if err := errors.Join(failures...); err != nil {
+		return "", fmt.Errorf("read advertised origin refs: %w", err)
 	}
 	return "", fmt.Errorf("no announced origin clone URL advertises %s; push branch %s to origin first", commit, branch)
 }

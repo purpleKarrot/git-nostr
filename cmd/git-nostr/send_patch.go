@@ -62,7 +62,9 @@ func sendPatch(cmd *cobra.Command, args []string, client relay.Client) error {
 	}
 
 	lookup := destination
-	if url, ok := git.LookupRemoteURL(ctx, destination); ok {
+	if url, found, err := git.LookupRemoteURL(ctx, destination); err != nil {
+		return err
+	} else if found {
 		lookup = url
 	}
 
