@@ -15,8 +15,7 @@ import (
 )
 
 // PatchSeries publishes the series in order and returns its final event pointer.
-// If supplied, warn reports partial relay failures while the series can continue.
-func PatchSeries(ctx context.Context, signer nostr.Signer, target nip34.Repository, client relay.Client, patches []string, warn func(error)) (string, error) {
+func PatchSeries(ctx context.Context, signer nostr.Signer, target nip34.Repository, client relay.Client, patches []string) (string, error) {
 	if len(patches) == 0 {
 		panic("empty patch series")
 	}
@@ -26,15 +25,12 @@ func PatchSeries(ctx context.Context, signer nostr.Signer, target nip34.Reposito
 	for i, patch := range patches {
 		event := patchEvent(target, patch, last.ID)
 		signed, accepted, err := publisher.Publish(ctx, signer, event)
-		if len(accepted) == 0 {
+		if err != nil {
 			return "", fmt.Errorf("published %d of %d patches; patch %d: %w", i, len(patches), i+1, err)
 		}
-		if err != nil {
-			if warn != nil {
-				warn(fmt.Errorf("patch %d of %d reached only some relays: %w", i+1, len(patches), err))
-			}
-			if i+1 < len(patches) {
-				publisher = client.WithRelays(accepted)
+		for _, url := range publisher.URLs() {
+			if !slices.Contains(accepted, url) {
+				publisher.RemoveRelay(url)
 			}
 		}
 		last, lastRelays = signed, accepted

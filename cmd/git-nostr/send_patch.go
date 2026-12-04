@@ -78,9 +78,7 @@ func sendPatch(cmd *cobra.Command, args []string, client relay.Client) error {
 		return err
 	}
 
-	pointer, err := publish.PatchSeries(ctx, signer, target, client, patches, func(err error) {
-		fmt.Fprintln(cmd.ErrOrStderr(), err)
-	})
+	pointer, err := publish.PatchSeries(ctx, signer, target, client, patches)
 	if err != nil {
 		return err
 	}

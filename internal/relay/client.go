@@ -17,6 +17,7 @@ import (
 const (
 	connectTimeout = 5 * time.Second
 	fetchTimeout   = 5 * time.Second
+	publishTimeout = 5 * time.Second
 )
 
 // Client fetches and publishes Nostr events through a selected set of relays.
@@ -37,7 +38,8 @@ type Client interface {
 	// FetchEvent returns the verified event with the requested ID.
 	FetchEvent(ctx context.Context, id nostr.ID) (nostr.Event, error)
 
-	// Publish signs the event and reports accepting relays and any failures.
+	// Publish signs the event and succeeds if any relay accepts it.
+	// The returned URLs identify the relays that acknowledged the event.
 	Publish(ctx context.Context, signer nostr.Signer, event nostr.Event) (nostr.Event, []string, error)
 }
 
@@ -239,27 +241,41 @@ func (c *client) Publish(ctx context.Context, signer nostr.Signer, event nostr.E
 	if err := signer.SignEvent(ctx, &event); err != nil {
 		return nostr.Event{}, nil, err
 	}
-	if _, err := c.connect(ctx); err != nil {
+	relays, err := c.connect(ctx)
+	if err != nil {
 		return event, nil, err
+	}
+
+	publishCtx, cancel := context.WithTimeout(ctx, publishTimeout)
+	defer cancel()
+	type result struct {
+		url string
+		err error
+	}
+	results := make(chan result, len(relays))
+	for _, r := range relays {
+		go func() {
+			results <- result{r.URL, r.Publish(publishCtx, event)}
+		}()
 	}
 	var failures []error
 	var accepted []string
-	results := c.pool.PublishMany(ctx, c.urls, event)
-	for {
-		select {
-		case <-ctx.Done():
-			return event, accepted, errors.Join(append(failures, ctx.Err())...)
-		case result, ok := <-results:
-			if !ok {
-				return event, accepted, errors.Join(failures...)
-			}
-			if result.Error != nil {
-				failures = append(failures, fmt.Errorf("publish to %s: %w", result.RelayURL, result.Error))
-			} else {
-				accepted = append(accepted, result.RelayURL)
-			}
+	for range relays {
+		r := <-results
+		if r.err != nil {
+			failures = append(failures, fmt.Errorf("publish to %s: %w", r.url, r.err))
+		} else {
+			accepted = append(accepted, r.url)
 		}
 	}
+
+	if err := ctx.Err(); err != nil {
+		return event, accepted, err
+	}
+	if len(accepted) == 0 {
+		return event, nil, errors.Join(failures...)
+	}
+	return event, accepted, nil
 }
 
 func relayURLs(relays []string) []string {

@@ -112,6 +112,52 @@ func TestUnavailableRelay(t *testing.T) {
 	}
 }
 
+func TestPartialPublish(t *testing.T) {
+	pool := nostr.NewPool()
+	defer pool.Close("test finished")
+	healthy, _ := testRelay(t, nostr.Generate(), nostr.Event{Kind: 1, Content: "healthy"})
+	rejecting := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer conn.CloseNow()
+		for {
+			_, data, err := conn.Read(r.Context())
+			if err != nil {
+				return
+			}
+			message, err := nostr.ParseMessage(string(data))
+			if err != nil {
+				return
+			}
+			if msg, ok := message.(*nostr.EventEnvelope); ok {
+				ack := nostr.OKEnvelope{EventID: msg.Event.ID, OK: false, Reason: "blocked: test"}
+				if err := conn.Write(r.Context(), websocket.MessageText, []byte(ack.String())); err != nil {
+					return
+				}
+			}
+		}
+	}))
+	defer rejecting.Close()
+	rejected := "ws" + strings.TrimPrefix(rejecting.URL, "http")
+	client, err := NewClient(pool, []string{healthy, rejected})
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer := keyer.NewPlainKeySigner(nostr.Generate())
+	_, accepted, err := client.Publish(t.Context(), signer, nostr.Event{Kind: 1, Content: "published"})
+	if err != nil || len(accepted) != 1 || accepted[0] != healthy {
+		t.Fatalf("Publish = %v, %v", accepted, err)
+	}
+	if len(client.URLs()) != 2 {
+		t.Fatal("publication rejection must not remove a relay from the client")
+	}
+	if _, accepted, err := client.WithRelays([]string{rejected}).Publish(t.Context(), signer, nostr.Event{Kind: 1, Content: "rejected"}); err == nil || len(accepted) != 0 {
+		t.Fatalf("rejected Publish = %v, %v", accepted, err)
+	}
+}
+
 // TestPartialFetch checks that a stalled subscription does not invalidate a completed one.
 func TestPartialFetch(t *testing.T) {
 	pool := nostr.NewPool()
