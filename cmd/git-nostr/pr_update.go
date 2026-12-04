@@ -18,8 +18,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var errPRAlreadyCurrent = errors.New("PR already points to this commit")
-
 var prUpdateCmd = &cobra.Command{
 	Use:   "update",
 	Short: "Publish the current branch to its associated pull requests",
@@ -67,6 +65,7 @@ func prUpdate(cmd *cobra.Command, _ []string, client relay.Client) error {
 	var failures []error
 	seen := make(map[nostr.ID]bool)
 	for _, association := range associations {
+		needsUpdate := true
 		target, err := resolve.PullRequest(ctx, association, client)
 		if err == nil {
 			if seen[target.EventID] {
@@ -76,17 +75,17 @@ func prUpdate(cmd *cobra.Command, _ []string, client relay.Client) error {
 			var pr repository.PullRequest
 			pr, err = target.CheckUpdate(ctx, pubkey, client)
 			if err == nil {
-				err = checkUpdateTip(ctx, pr.Revision, commit, force, commandOutput(cmd))
+				needsUpdate, err = checkUpdateTip(ctx, pr.Revision, commit, force, commandOutput(cmd))
 			}
-			if err == nil {
+			if err == nil && needsUpdate {
 				err = publish.Revision(ctx, signer, pr, target.Address, target.Repository, commit, source, client)
 			}
 		}
 		switch {
-		case errors.Is(err, errPRAlreadyCurrent):
-			fmt.Fprintf(out, "PR %s already points to %s\n", association, commit)
 		case err != nil:
 			failures = append(failures, fmt.Errorf("update PR %s to %s: %w", association, commit, err))
+		case !needsUpdate:
+			fmt.Fprintf(out, "PR %s already points to %s\n", association, commit)
 		default:
 			fmt.Fprintf(out, "Updated PR %s to %s\n", association, commit)
 		}
@@ -94,27 +93,27 @@ func prUpdate(cmd *cobra.Command, _ []string, client relay.Client) error {
 	return errors.Join(failures...)
 }
 
-func checkUpdateTip(ctx context.Context, tip repository.Revision, commit string, force bool, options git.OutputOptions) error {
+func checkUpdateTip(ctx context.Context, tip repository.Revision, commit string, force bool, options git.OutputOptions) (bool, error) {
 	if tip.Commit == "" {
-		return errors.New("PR tip must have a commit ID and clone URLs")
+		return false, errors.New("PR tip must have a commit ID and clone URLs")
 	}
 	if tip.Commit == commit {
-		return errPRAlreadyCurrent
+		return false, nil
 	}
 	if force {
-		return nil
+		return true, nil
 	}
 	if !git.HasCommit(ctx, tip.Commit) {
 		if err := git.FetchPullRequestTip(ctx, tip.Commit, tip.CloneURLs, options); err != nil {
-			return fmt.Errorf("fetch current PR tip for ancestry check: %w", err)
+			return false, fmt.Errorf("fetch current PR tip for ancestry check: %w", err)
 		}
 	}
 	ancestor, err := git.IsAncestor(ctx, tip.Commit, commit)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if !ancestor {
-		return errors.New("update is not a fast-forward; use --force to replace the current PR tip")
+		return false, errors.New("update is not a fast-forward; use --force to replace the current PR tip")
 	}
-	return nil
+	return true, nil
 }
