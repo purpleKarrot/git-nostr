@@ -104,12 +104,12 @@ func fork(cmd *cobra.Command, args []string, client relay.Client) error {
 		return errors.New("fork would reuse the upstream Nostr repository address")
 	}
 
-	repo, err := resolve.AnnouncementAtAddress(ctx, address, client)
-	creating := errors.Is(err, resolve.ErrAnnouncementNotFound)
-	if err != nil && !creating {
+	repo, found, err := resolve.AnnouncementAtAddress(ctx, address, client)
+	if err != nil {
 		return fmt.Errorf("check fork announcement address: %w", err)
 	}
 
+	creating := !found
 	forkURL := resolve.RepositoryURL(address)
 	var provider hosting.Provider
 	if creating {

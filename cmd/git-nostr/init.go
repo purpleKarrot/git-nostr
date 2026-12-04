@@ -85,10 +85,10 @@ func initRepository(cmd *cobra.Command, args []string, client relay.Client) erro
 		PublicKey:  owner,
 		Identifier: id,
 	}
-	if _, err := resolve.AnnouncementAtAddress(ctx, address, client); err == nil {
-		return fmt.Errorf("a repository is already announced at %s", resolve.RepositoryURL(address))
-	} else if !errors.Is(err, resolve.ErrAnnouncementNotFound) {
+	if _, found, err := resolve.AnnouncementAtAddress(ctx, address, client); err != nil {
 		return fmt.Errorf("check repository announcement: %w", err)
+	} else if found {
+		return fmt.Errorf("a repository is already announced at %s", resolve.RepositoryURL(address))
 	}
 
 	repo := nip34.Repository{

@@ -13,9 +13,6 @@ import (
 	"git-nostr.dev/repository"
 )
 
-// ErrAnnouncementNotFound means no valid announcement was returned by the relays.
-var ErrAnnouncementNotFound = errors.New("repository announcement not found")
-
 // Announcement fetches the newest verified repository announcement for a
 // destination. It accepts:
 //
@@ -23,14 +20,20 @@ var ErrAnnouncementNotFound = errors.New("repository announcement not found")
 //   - A bare NIP-19 naddr or canonical 30617:<owner-pubkey>:<identifier> address.
 //
 // It uses the resolved address's relay hints when usable and the client's
-// relays otherwise. It returns [ErrAnnouncementNotFound] when the lookup
-// completes without a valid announcement.
+// relays otherwise. It returns an error when no valid announcement is found.
 func Announcement(ctx context.Context, destination string, client relay.Client) (nip34.Repository, error) {
 	address, err := repositoryDestination(ctx, destination)
 	if err != nil {
 		return nip34.Repository{}, err
 	}
-	return AnnouncementAtAddress(ctx, address, client)
+	announcement, found, err := AnnouncementAtAddress(ctx, address, client)
+	if err != nil {
+		return nip34.Repository{}, err
+	}
+	if !found {
+		return nip34.Repository{}, errors.New("repository announcement not found")
+	}
+	return announcement, nil
 }
 
 // AnnouncementAtAddress fetches the newest signed announcement matching the
@@ -38,20 +41,18 @@ func Announcement(ctx context.Context, destination string, client relay.Client) 
 // first and falls back to the client's relays when there are none.
 //
 // For events with the same timestamp, the lowest event ID wins. A completed
-// lookup without a valid match returns [ErrAnnouncementNotFound]. Fetch
+// lookup without a valid match returns false. Fetch
 // errors are returned even if the relays supplied partial results.
-func AnnouncementAtAddress(ctx context.Context, address nostr.EntityPointer, client relay.Client) (nip34.Repository, error) {
+func AnnouncementAtAddress(ctx context.Context, address nostr.EntityPointer, client relay.Client) (nip34.Repository, bool, error) {
 	if address.Kind != nostr.KindRepositoryAnnouncement {
-		return nip34.Repository{}, errors.New("expected a repository announcement address")
+		return nip34.Repository{}, false, errors.New("expected a repository announcement address")
 	}
 	state := repository.New(address.PublicKey, address.Identifier)
 	if err := fetchAndApply(ctx, state, client.WithRelays(address.RelayHints()), address.AsFilter()); err != nil {
-		return nip34.Repository{}, err
+		return nip34.Repository{}, false, err
 	}
-	if announcement, ok := state.Announcement(); ok {
-		return announcement, nil
-	}
-	return nip34.Repository{}, ErrAnnouncementNotFound
+	announcement, found := state.Announcement()
+	return announcement, found, nil
 }
 
 func parseAnnouncement(event nostr.Event) (nip34.Repository, error) {

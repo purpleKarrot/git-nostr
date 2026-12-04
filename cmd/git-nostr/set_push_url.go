@@ -47,9 +47,12 @@ func setPushURL(cmd *cobra.Command, args []string, client relay.Client) error {
 	if err != nil {
 		return fmt.Errorf("resolve origin: %w", err)
 	}
-	repo, err := resolve.AnnouncementAtAddress(ctx, address, client)
+	repo, found, err := resolve.AnnouncementAtAddress(ctx, address, client)
 	if err != nil {
 		return err
+	}
+	if !found {
+		return errors.New("repository announcement not found")
 	}
 	if len(repo.Clone) == 0 {
 		return errors.New("repository has no clone URLs")

@@ -58,9 +58,12 @@ func GitURL(ctx context.Context, raw string, client relay.Client) (GitSource, er
 	if err != nil {
 		return GitSource{}, err
 	}
-	repo, err := AnnouncementAtAddress(ctx, address, client)
+	repo, found, err := AnnouncementAtAddress(ctx, address, client)
 	if err != nil {
 		return GitSource{}, err
+	}
+	if !found {
+		return GitSource{}, fmt.Errorf("repository announcement for %s not found", raw)
 	}
 	return GitSource{
 		Clone:    repo.Clone,

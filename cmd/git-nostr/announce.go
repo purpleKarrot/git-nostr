@@ -42,9 +42,11 @@ func announce(cmd *cobra.Command, _ []string, client relay.Client) error {
 		return fmt.Errorf("resolve origin: %w", err)
 	}
 
-	current, err := resolve.AnnouncementAtAddress(ctx, address, client)
+	current, found, err := resolve.AnnouncementAtAddress(ctx, address, client)
 	if err != nil {
 		return err
+	} else if !found {
+		return errors.New("repository announcement not found")
 	}
 
 	signer, err := signing.Load(ctx)
