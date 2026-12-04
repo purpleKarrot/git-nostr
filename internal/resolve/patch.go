@@ -18,16 +18,15 @@ import (
 // contents in application order.
 //
 // The initial lookup uses the nevent's usable relay hints and the client's
-// relays. The lookup follows usable relay hints in repository
-// and predecessor tags as it walks the chain. Missing predecessors and
+// relays. The lookup accumulates usable relay hints from repository and
+// predecessor tags as it walks the chain. Missing predecessors and
 // patches with inconsistent authors or repository addresses return errors.
 func PatchSeries(ctx context.Context, nevent string, client relay.Client) ([]string, error) {
 	pointer, err := parseEvent(nevent)
 	if err != nil {
 		return nil, err
 	}
-	hints := pointer.Relays
-	reader := client.WithRelays(hints)
+	reader := client.WithRelays(pointer.Relays)
 	last, err := reader.FetchEvent(ctx, pointer.ID)
 	if err != nil {
 		return nil, err
@@ -39,9 +38,8 @@ func PatchSeries(ctx context.Context, nevent string, client relay.Client) ([]str
 	if _, ok := canonicalRepositoryAddress(address[1]); !ok {
 		return nil, errors.New("invalid patch target repository address")
 	}
-	if len(address) >= 3 && relay.ValidURL(address[2]) && !slices.Equal(hints, address[2:3]) {
-		hints = address[2:3]
-		reader = client.WithRelays(hints)
+	if len(address) >= 3 && relay.ValidURL(address[2]) {
+		reader = reader.WithRelays(address[2:3])
 	}
 
 	var patches []string
@@ -59,9 +57,8 @@ func PatchSeries(ctx context.Context, nevent string, client relay.Client) ([]str
 			slices.Reverse(patches)
 			return patches, nil
 		}
-		if len(previous.Relays) > 0 && !slices.Equal(hints, previous.Relays) {
-			hints = previous.Relays
-			reader = client.WithRelays(hints)
+		if len(previous.Relays) > 0 {
+			reader = reader.WithRelays(previous.Relays)
 		}
 		event, err = reader.FetchEvent(ctx, previous.ID)
 		if err != nil {

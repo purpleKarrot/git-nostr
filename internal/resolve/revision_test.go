@@ -17,7 +17,7 @@ import (
 const revisionCommit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
 func TestRevision(t *testing.T) {
-	pointer := nip19.EncodeNevent(nostr.ID{1}, nil, nostr.ZeroPK)
+	pointer := nip19.EncodeNevent(nostr.ID{1}, []string{"wss://pr.example"}, nostr.ZeroPK)
 	got, err := Revision(t.Context(), pointer, revisionClient{})
 	if err != nil || got.EventID != (nostr.ID{1}) || got.BranchName != "topic" ||
 		got.Revision.Commit != revisionCommit || !slices.Equal(got.Revision.CloneURLs, []string{"https://git.example/revision"}) {
@@ -40,7 +40,7 @@ type revisionClient struct {
 }
 
 func (c revisionClient) WithRelays(hints []string) relay.Client {
-	c.hints = hints
+	c.hints = slices.Concat(hints, c.hints)
 	return c
 }
 
@@ -53,16 +53,19 @@ func (c revisionClient) FetchEvent(_ context.Context, id nostr.ID) (nostr.Event,
 			{"c", revisionCommit}, {"clone", "https://git.example/pinned"},
 		}}, nil
 	}
-	if id != (nostr.ID{1}) || (c.exact && !slices.Equal(c.hints, []string{"wss://root.example"})) {
+	if id != (nostr.ID{1}) || (c.exact && !slices.Equal(c.hints, []string{"wss://root.example", "wss://update.example"})) {
 		return nostr.Event{}, errors.New("unexpected event lookup")
 	}
 	return nostr.Event{ID: id, Kind: nostr.KindGitPullRequest, PubKey: nostr.PubKey{2},
-		Tags: nostr.Tags{{"a", "30617:" + fixtureRepositoryOwner.Hex() + ":project"}, {"branch-name", "topic"}}}, nil
+		Tags: nostr.Tags{{"a", "30617:" + fixtureRepositoryOwner.Hex() + ":project", "wss://target.example"}, {"branch-name", "topic"}}}, nil
 }
 
 func (c revisionClient) Fetch(_ context.Context, filter nostr.Filter) ([]nostr.Event, error) {
 	if c.exact {
 		return nil, errors.New("exact revision unexpectedly queried other events")
+	}
+	if !slices.Equal(c.hints, []string{"wss://target.example", "wss://pr.example"}) {
+		return nil, errors.New("revision lookup lost relay hints")
 	}
 	if !slices.Equal(filter.Kinds, []nostr.Kind{nostr.KindGitPullRequestUpdate}) ||
 		!slices.Equal(filter.Tags["E"], []string{(nostr.ID{1}).Hex()}) {

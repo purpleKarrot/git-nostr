@@ -74,7 +74,7 @@ func GitURL(ctx context.Context, raw string, client relay.Client) (GitSource, er
 }
 
 func eventGitSource(ctx context.Context, nevent string, client relay.Client) (GitSource, error) {
-	event, err := eventFromNevent(ctx, nevent, client)
+	event, reader, err := eventFromNevent(ctx, nevent, client)
 	if err != nil {
 		return GitSource{}, err
 	}
@@ -89,7 +89,7 @@ func eventGitSource(ctx context.Context, nevent string, client relay.Client) (Gi
 			Upstream: upstreamURL(event.Tags.Find("u")),
 			ReadOnly: true}, nil
 	case nostr.KindGitPullRequest, nostr.KindGitPullRequestUpdate:
-		tip, err := pullRequestTip(ctx, event, client)
+		tip, err := pullRequestTip(ctx, event, reader)
 		if err != nil {
 			return GitSource{}, err
 		}
@@ -128,11 +128,12 @@ func parseEvent(input string) (nostr.EventPointer, error) {
 	return value.(nostr.EventPointer), nil
 }
 
-func eventFromNevent(ctx context.Context, nevent string, client relay.Client) (nostr.Event, error) {
+func eventFromNevent(ctx context.Context, nevent string, client relay.Client) (nostr.Event, relay.Client, error) {
 	pointer, err := parseEvent(nevent)
 	if err != nil {
-		return nostr.Event{}, err
+		return nostr.Event{}, nil, err
 	}
 	reader := client.WithRelays(pointer.Relays)
-	return reader.FetchEvent(ctx, pointer.ID)
+	event, err := reader.FetchEvent(ctx, pointer.ID)
+	return event, reader, err
 }

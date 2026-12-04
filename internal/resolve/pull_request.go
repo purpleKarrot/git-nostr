@@ -5,6 +5,7 @@ package resolve
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"git-nostr.dev/internal/relay"
 	"git-nostr.dev/repository"
@@ -23,19 +24,20 @@ type PR struct {
 	Address nostr.EntityPointer
 
 	// Repository is the target announcement, or the zero value if unavailable.
-	Repository nip34.Repository
-	state      *repository.Repository
+	Repository   nip34.Repository
+	state        *repository.Repository
+	lookupRelays []string
 }
 
 // PullRequest resolves the nevent of an original PR and loads the
-// target repository announcement. Each lookup uses the reference's usable
-// relay hints and the client's relays.
+// target repository announcement. Lookups retain usable hints from the
+// PR event pointer and target address in addition to the client's relays.
 //
 // If the announcement is absent, the returned target has an empty repository
 // policy. Call [PR.CheckUpdate] to check whether a signer may
 // publish a revision.
 func PullRequest(ctx context.Context, nevent string, client relay.Client) (*PR, error) {
-	root, err := eventFromNevent(ctx, nevent, client)
+	root, reader, err := eventFromNevent(ctx, nevent, client)
 	if err != nil {
 		return nil, err
 	}
@@ -43,10 +45,12 @@ func PullRequest(ctx context.Context, nevent string, client relay.Client) (*PR, 
 	if err != nil {
 		return nil, err
 	}
-	if err := fetchAndApply(ctx, pr.state, client.WithRelays(pr.Address.RelayHints()), pr.Address.AsFilter()); err != nil {
+	reader = reader.WithRelays(pr.Address.RelayHints())
+	if err := fetchAndApply(ctx, pr.state, reader, pr.Address.AsFilter()); err != nil {
 		return nil, err
 	}
 	pr.Repository, _ = pr.state.Announcement()
+	pr.lookupRelays = reader.URLs()
 	return pr, nil
 }
 
@@ -66,13 +70,13 @@ func newPullRequest(root nostr.Event) (*PR, error) {
 }
 
 // CheckUpdate verifies that pubkey may update the PR. It reads status and
-// revisions using the repository address's usable hints and the client's
-// relays.
+// revisions using the advertised repository relays, previous lookup hints
+// and the client's relays.
 //
 // It returns the pull request with its current revision, if known.
 func (pr *PR) CheckUpdate(ctx context.Context, pubkey nostr.PubKey, client relay.Client) (repository.PullRequest, error) {
 	id := pr.EventID.Hex()
-	reader := client.WithRelays(pr.Address.Relays)
+	reader := client.WithRelays(slices.Concat(pr.Repository.Relays, pr.lookupRelays))
 	if err := fetchAndApply(ctx, pr.state, reader, nostr.Filter{
 		Kinds: []nostr.Kind{nostr.KindStatusOpen, nostr.KindStatusApplied, nostr.KindStatusClosed, nostr.KindStatusDraft},
 		Tags:  nostr.TagMap{"e": {id}},

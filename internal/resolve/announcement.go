@@ -19,7 +19,8 @@ import (
 //   - A nostr:// repository URL, using the forms in [repository.ResolveURL].
 //   - A bare NIP-19 naddr or canonical 30617:<owner-pubkey>:<identifier> address.
 //
-// It uses the resolved address's usable relay hints and the client's relays. It returns an error when no valid announcement is found.
+// It uses the resolved address's usable relay hints and the client's relays.
+// It returns an error when no valid announcement is found.
 func Announcement(ctx context.Context, destination string, client relay.Client) (nip34.Repository, error) {
 	address, err := repositoryDestination(ctx, destination)
 	if err != nil {

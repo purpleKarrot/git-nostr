@@ -4,6 +4,7 @@ package resolve
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -15,7 +16,7 @@ import (
 )
 
 func TestPullRequest(t *testing.T) {
-	pointer := nip19.EncodeNevent(nostr.ID{1}, nil, nostr.ZeroPK)
+	pointer := nip19.EncodeNevent(nostr.ID{1}, []string{"wss://pr.example"}, nostr.ZeroPK)
 	client := pullRequestClient{}
 	pr, err := PullRequest(t.Context(), pointer, client)
 	if err != nil || pr.EventID != (nostr.ID{1}) || pr.Address.Identifier != "project" ||
@@ -32,20 +33,31 @@ func TestPullRequest(t *testing.T) {
 	}
 }
 
-type pullRequestClient struct{}
+type pullRequestClient struct {
+	hints []string
+}
 
-func (c pullRequestClient) WithRelays([]string) relay.Client { return c }
+func (c pullRequestClient) WithRelays(hints []string) relay.Client {
+	c.hints = slices.Concat(hints, c.hints)
+	return c
+}
 
-func (pullRequestClient) FetchEvent(context.Context, nostr.ID) (nostr.Event, error) {
+func (c pullRequestClient) FetchEvent(context.Context, nostr.ID) (nostr.Event, error) {
+	if !slices.Equal(c.hints, []string{"wss://pr.example"}) {
+		return nostr.Event{}, errors.New("unexpected PR relay hints")
+	}
 	return nostr.Event{
 		ID:     nostr.ID{1},
 		Kind:   nostr.KindGitPullRequest,
 		PubKey: nostr.PubKey{2},
-		Tags:   nostr.Tags{{"a", "30617:" + fixtureRepositoryOwner.Hex() + ":project"}},
+		Tags:   nostr.Tags{{"a", "30617:" + fixtureRepositoryOwner.Hex() + ":project", "wss://target.example"}},
 	}, nil
 }
 
-func (pullRequestClient) Fetch(_ context.Context, filter nostr.Filter) ([]nostr.Event, error) {
+func (c pullRequestClient) Fetch(_ context.Context, filter nostr.Filter) ([]nostr.Event, error) {
+	if !slices.Equal(c.hints, []string{"wss://target.example", "wss://pr.example"}) {
+		return nil, errors.New("PR lookup lost relay hints")
+	}
 	id := (nostr.ID{1}).Hex()
 	if slices.Contains(filter.Tags["e"], id) {
 		return []nostr.Event{
@@ -61,8 +73,8 @@ func (pullRequestClient) Fetch(_ context.Context, filter nostr.Filter) ([]nostr.
 
 func (pullRequestClient) RemoveRelay(string) {}
 
-func (pullRequestClient) URLs() []string {
-	panic("unexpected URLs call")
+func (c pullRequestClient) URLs() []string {
+	return slices.Clone(c.hints)
 }
 
 func (pullRequestClient) Publish(context.Context, nostr.Signer, nostr.Event) (nostr.Event, []string, error) {

@@ -16,16 +16,17 @@ import (
 // clone URLs from the latest eligible revision, or from the original PR
 // when there are no eligible revisions.
 //
-// Lookups use each reference's usable relay hints and the client's relays. An nevent that identifies a revision is rejected.
+// Lookups retain usable relay hints from the references being resolved.
+// An nevent that identifies a revision is rejected.
 func Revision(ctx context.Context, nevent string, client relay.Client) (repository.PullRequest, error) {
-	event, err := eventFromNevent(ctx, nevent, client)
+	event, reader, err := eventFromNevent(ctx, nevent, client)
 	if err != nil {
 		return repository.PullRequest{}, err
 	}
 	if event.Kind != nostr.KindGitPullRequest {
 		return repository.PullRequest{}, errors.New("checkout requires the original pull request nevent")
 	}
-	return pullRequestTip(ctx, event, client)
+	return pullRequestTip(ctx, event, reader)
 }
 
 func pullRequestTip(ctx context.Context, linked nostr.Event, client relay.Client) (repository.PullRequest, error) {

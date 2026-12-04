@@ -26,8 +26,7 @@ type patchSeriesClient struct {
 }
 
 func (c *patchSeriesClient) WithRelays(hints []string) relay.Client {
-	c.hints = hints
-	return c
+	return &patchSeriesClient{hints: slices.Concat(hints, c.hints)}
 }
 
 func (c *patchSeriesClient) FetchEvent(_ context.Context, id nostr.ID) (nostr.Event, error) {
@@ -37,7 +36,7 @@ func (c *patchSeriesClient) FetchEvent(_ context.Context, id nostr.ID) (nostr.Ev
 	case id == (nostr.ID{2}) && slices.Equal(c.hints, []string{"wss://tip.example"}):
 		event.Content = "second patch"
 		event.Tags = append(event.Tags, nostr.Tag{"e", (nostr.ID{1}).Hex(), "wss://root.example", "reply"})
-	case id == (nostr.ID{1}) && slices.Equal(c.hints, []string{"wss://root.example"}):
+	case id == (nostr.ID{1}) && slices.Equal(c.hints, []string{"wss://root.example", "wss://tip.example"}):
 		event.Content = "first patch"
 		event.Tags = append(event.Tags, nostr.Tag{"t", "root"})
 	default:
