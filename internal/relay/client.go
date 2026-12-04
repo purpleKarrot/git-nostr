@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/url"
 	"slices"
+	"strings"
 	"time"
 
 	"fiatjaf.com/nostr"
@@ -47,16 +48,18 @@ type client struct {
 	pool   *nostr.Pool
 	urls   []string
 	failed map[string]error
+	log    func(string, ...any)
 }
 
 // NewClient uses the caller's pool and requires at least one usable relay URL.
 // The pool must verify relay signatures. Leave RelayOptions.AssumeValid disabled.
-func NewClient(pool *nostr.Pool, relays []string) (Client, error) {
+// log receives non-fatal relay diagnostics; nil suppresses them.
+func NewClient(pool *nostr.Pool, relays []string, log func(string, ...any)) (Client, error) {
 	urls := relayURLs(relays)
 	if len(urls) == 0 {
 		return nil, errors.New("no relay URLs available")
 	}
-	return &client{pool: pool, urls: urls, failed: make(map[string]error)}, nil
+	return &client{pool: pool, urls: urls, failed: make(map[string]error), log: log}, nil
 }
 
 func (c *client) WithRelays(relays []string) Client {
@@ -64,7 +67,7 @@ func (c *client) WithRelays(relays []string) Client {
 	if len(urls) == 0 {
 		urls = slices.Clone(c.urls)
 	}
-	return &client{pool: c.pool, urls: urls, failed: c.failed}
+	return &client{pool: c.pool, urls: urls, failed: c.failed, log: c.log}
 }
 
 func (c *client) RemoveRelay(url string) {
@@ -88,9 +91,10 @@ func (c *client) connect(ctx context.Context) ([]*nostr.Relay, error) {
 	}
 
 	type result struct {
-		url   string
-		relay *nostr.Relay
-		err   error
+		url       string
+		relay     *nostr.Relay
+		err       error
+		attempted bool
 	}
 	results := make(chan result, len(c.urls))
 	connectCtx, cancel := context.WithTimeout(ctx, connectTimeout)
@@ -104,7 +108,7 @@ func (c *client) connect(ctx context.Context) ([]*nostr.Relay, error) {
 		} else {
 			go func() {
 				r, err := nostr.RelayConnect(connectCtx, url, c.pool.RelayOptions)
-				results <- result{url: url, relay: r, err: err}
+				results <- result{url: url, relay: r, err: err, attempted: true}
 			}()
 		}
 	}
@@ -113,6 +117,9 @@ func (c *client) connect(ctx context.Context) ([]*nostr.Relay, error) {
 	var failures []error
 	for range len(c.urls) {
 		r := <-results
+		if r.attempted {
+			c.report("connecting to", r.url, "ok.", r.err)
+		}
 		if r.err != nil {
 			if ctx.Err() == nil {
 				c.failed[r.url] = r.err
@@ -179,6 +186,7 @@ func (c *client) fetch(ctx context.Context, filter nostr.Filter, first bool) ([]
 			return events, err
 		}
 		if r.err != nil {
+			c.report("querying", r.relay, "", r.err)
 			failures = append(failures, fmt.Errorf("query %s: %w", r.relay, r.err))
 		} else {
 			completed = true
@@ -262,6 +270,7 @@ func (c *client) Publish(ctx context.Context, signer nostr.Signer, event nostr.E
 	var accepted []string
 	for range relays {
 		r := <-results
+		c.report("publishing to", r.url, "success.", r.err)
 		if r.err != nil {
 			failures = append(failures, fmt.Errorf("publish to %s: %w", r.url, r.err))
 		} else {
@@ -276,6 +285,18 @@ func (c *client) Publish(ctx context.Context, signer nostr.Signer, event nostr.E
 		return event, nil, errors.Join(failures...)
 	}
 	return event, accepted, nil
+}
+
+func (c *client) report(action, url, success string, err error) {
+	if c.log == nil {
+		return
+	}
+	_, name, _ := strings.Cut(url, "://")
+	if err != nil {
+		c.log("%s %s... %v\n", action, name, err)
+	} else {
+		c.log("%s %s... %s\n", action, name, success)
+	}
 }
 
 func relayURLs(relays []string) []string {

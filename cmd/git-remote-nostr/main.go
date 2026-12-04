@@ -36,18 +36,21 @@ func run(ctx context.Context, repositoryURL string, input io.Reader, output io.W
 	}
 	pool := nostr.NewPool()
 	defer pool.Close("command finished")
-	client, err := relay.NewClient(pool, relays)
+	t := transport{
+		url:    repositoryURL,
+		out:    output,
+		leases: make(map[string]string),
+		output: git.DefaultOutputOptions(),
+	}
+	t.client, err = relay.NewClient(pool, relays, func(format string, args ...any) {
+		if t.output.Verbosity > 0 {
+			fmt.Fprintf(os.Stderr, format, args...)
+		}
+	})
 	if err != nil {
 		return err
 	}
 
-	t := transport{
-		url:    repositoryURL,
-		out:    output,
-		client: client,
-		leases: make(map[string]string),
-		output: git.DefaultOutputOptions(),
-	}
 	return serve(ctx, &t, bufio.NewScanner(input))
 }
 

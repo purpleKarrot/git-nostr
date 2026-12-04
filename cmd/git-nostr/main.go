@@ -82,7 +82,11 @@ func withClient(
 		pool := nostr.NewPool()
 		defer pool.Close("command finished")
 
-		client, err := relay.NewClient(pool, relays)
+		client, err := relay.NewClient(pool, relays, func(format string, args ...any) {
+			if commandOutput(cmd).Verbosity > 0 {
+				fmt.Fprintf(cmd.ErrOrStderr(), format, args...)
+			}
+		})
 		if err != nil {
 			return err
 		}
