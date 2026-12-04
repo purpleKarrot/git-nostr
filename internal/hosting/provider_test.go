@@ -40,9 +40,6 @@ func testClient(t *testing.T) relay.Client {
 	t.Helper()
 	pool := nostr.NewPool()
 	t.Cleanup(func() { pool.Close("test finished") })
-	client, err := relay.NewClient(pool, []string{"wss://relay.example"}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	client := relay.NewClient(pool, []string{"wss://relay.example"}, nil)
 	return client
 }

@@ -51,15 +51,11 @@ type client struct {
 	log    func(string, ...any)
 }
 
-// NewClient uses the caller's pool and requires at least one usable relay URL.
+// NewClient uses the caller's pool. The initial relay selection may be empty.
 // The pool must verify relay signatures. Leave RelayOptions.AssumeValid disabled.
 // log receives non-fatal relay diagnostics; nil suppresses them.
-func NewClient(pool *nostr.Pool, relays []string, log func(string, ...any)) (Client, error) {
-	urls := relayURLs(relays)
-	if len(urls) == 0 {
-		return nil, errors.New("no relay URLs available")
-	}
-	return &client{pool: pool, urls: urls, failed: make(map[string]error), log: log}, nil
+func NewClient(pool *nostr.Pool, relays []string, log func(string, ...any)) Client {
+	return &client{pool: pool, urls: relayURLs(relays), failed: make(map[string]error), log: log}
 }
 
 func (c *client) WithRelays(relays []string) Client {

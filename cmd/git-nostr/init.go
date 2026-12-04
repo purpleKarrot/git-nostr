@@ -35,6 +35,10 @@ func init() {
 }
 
 func initRepository(cmd *cobra.Command, args []string, client relay.Client) error {
+	if len(client.URLs()) == 0 {
+		return errors.New("configure at least one relay with nostr.relay")
+	}
+
 	ctx := cmd.Context()
 	interactive, err := cmd.Flags().GetBool("interactive")
 	if err != nil {

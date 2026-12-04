@@ -42,14 +42,11 @@ func run(ctx context.Context, repositoryURL string, input io.Reader, output io.W
 		leases: make(map[string]string),
 		output: git.DefaultOutputOptions(),
 	}
-	t.client, err = relay.NewClient(pool, relays, func(format string, args ...any) {
+	t.client = relay.NewClient(pool, relays, func(format string, args ...any) {
 		if t.output.Verbosity > 0 {
 			fmt.Fprintf(os.Stderr, format, args...)
 		}
 	})
-	if err != nil {
-		return err
-	}
 
 	return serve(ctx, &t, bufio.NewScanner(input))
 }

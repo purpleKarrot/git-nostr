@@ -29,18 +29,23 @@ func TestClient(t *testing.T) {
 		t.Fatal("rejected a 255-byte relay URL")
 	}
 	for _, urls := range [][]string{nil, {"invalid", "https://relay.example"}, {longest + "a"}} {
-		if client, err := NewClient(pool, urls, nil); client != nil || err == nil {
-			t.Fatalf("NewClient(%v) = %v, %v; want a constructor error", urls, client, err)
+		client := NewClient(pool, urls, nil)
+		if len(client.URLs()) != 0 {
+			t.Fatalf("NewClient(%v) selected %v", urls, client.URLs())
+		}
+		if _, err := client.Fetch(t.Context(), nostr.Filter{}); err == nil {
+			t.Fatal("expected an error when querying without relays")
 		}
 	}
 	first, firstConnections := testRelay(t, nostr.Generate(), nostr.Event{Kind: 1, Content: "first"})
 	second, secondConnections := testRelay(t, nostr.Generate(), nostr.Event{Kind: 1, Content: "second"})
 	stalled, _ := testRelay(t, nostr.Generate(), nostr.Event{Kind: 1})
 	filter := nostr.Filter{Kinds: []nostr.Kind{1}}
-	client, err := NewClient(pool, []string{first, second, first + "/", "invalid"}, nil)
-	if err != nil {
-		t.Fatal(err)
+	hinted := NewClient(pool, nil, nil).WithRelays([]string{first})
+	if events, err := hinted.Fetch(t.Context(), filter); err != nil || len(events) != 1 {
+		t.Fatalf("hint-only Fetch = %v, %v", events, err)
 	}
+	client := NewClient(pool, []string{first, second, first + "/", "invalid"}, nil)
 	selection := client.WithRelays([]string{second + "/", "invalid", first})
 	if !slices.Equal(selection.URLs(), []string{second, first}) {
 		t.Fatalf("extended selection = %v", selection.URLs())
@@ -103,10 +108,7 @@ func TestUnavailableRelay(t *testing.T) {
 	defer server.Close()
 	unavailable := "ws" + strings.TrimPrefix(server.URL, "http")
 	healthy, _ := testRelay(t, nostr.Generate(), nostr.Event{Kind: 1, Content: "healthy"})
-	client, err := NewClient(pool, []string{unavailable, healthy}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	client := NewClient(pool, []string{unavailable, healthy}, nil)
 
 	events, err := client.WithRelays(nil).Fetch(t.Context(), nostr.Filter{Kinds: []nostr.Kind{1}})
 	if err != nil || len(events) != 1 {
@@ -156,12 +158,9 @@ func TestPartialPublish(t *testing.T) {
 	defer rejecting.Close()
 	rejected := "ws" + strings.TrimPrefix(rejecting.URL, "http")
 	var diagnostics strings.Builder
-	client, err := NewClient(pool, []string{healthy, rejected}, func(format string, args ...any) {
+	client := NewClient(pool, []string{healthy, rejected}, func(format string, args ...any) {
 		fmt.Fprintf(&diagnostics, format, args...)
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	signer := keyer.NewPlainKeySigner(nostr.Generate())
 	_, accepted, err := client.Publish(t.Context(), signer, nostr.Event{Kind: 1, Content: "published"})
 	if err != nil || len(accepted) != 1 || accepted[0] != healthy {
@@ -189,10 +188,7 @@ func TestPartialFetch(t *testing.T) {
 	defer pool.Close("test finished")
 	healthy, _ := testRelay(t, nostr.Generate(), nostr.Event{Kind: 1, Content: "healthy"})
 	stalled, _ := testRelay(t, nostr.Generate(), nostr.Event{Kind: 1})
-	client, err := NewClient(pool, []string{healthy, stalled}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	client := NewClient(pool, []string{healthy, stalled}, nil)
 	events, err := client.Fetch(t.Context(), nostr.Filter{Kinds: []nostr.Kind{1}})
 	if err != nil || len(events) != 1 {
 		t.Fatalf("Fetch = %v, %v", events, err)
@@ -212,10 +208,7 @@ func TestClientRejectsInvalidEvents(t *testing.T) {
 	badSignature.Sig[0] ^= 1
 	for _, invalid := range []nostr.Event{badID, badSignature} {
 		url, _ := serveRelay(t, invalid)
-		client, err := NewClient(pool, []string{url}, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
+		client := NewClient(pool, []string{url}, nil)
 		if events, err := client.Fetch(t.Context(), nostr.Filter{Kinds: []nostr.Kind{1}}); err != nil || len(events) != 0 {
 			t.Fatalf("Fetch returned invalid events: %v, %v", events, err)
 		}

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
@@ -32,6 +33,10 @@ func init() {
 }
 
 func create(cmd *cobra.Command, args []string, client relay.Client) error {
+	if len(client.URLs()) == 0 {
+		return errors.New("configure at least one relay with nostr.relay")
+	}
+
 	override, err := cmd.Flags().GetString("hosting")
 	if err != nil {
 		return err
