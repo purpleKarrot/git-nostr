@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 
+	"git-nostr.dev/internal/git"
 	"git-nostr.dev/internal/relay"
 	"git-nostr.dev/internal/settings"
 
@@ -24,6 +25,35 @@ var mainCmd = &cobra.Command{
 	Annotations: map[string]string{
 		cobra.CommandDisplayNameAnnotation: "git nostr",
 	},
+}
+
+var (
+	quiet      bool
+	verbose    int
+	progress   bool
+	noProgress bool
+)
+
+func init() {
+	flags := mainCmd.PersistentFlags()
+	flags.BoolVarP(&quiet, "quiet", "q", false, "suppress Git informational output")
+	flags.CountVarP(&verbose, "verbose", "v", "increase Git verbosity")
+	flags.BoolVar(&progress, "progress", git.DefaultOutputOptions().Progress, "enable Git progress reporting")
+	flags.BoolVar(&noProgress, "no-progress", false, "disable Git progress reporting")
+}
+
+func commandOutput(cmd *cobra.Command) git.OutputOptions {
+	options := git.OutputOptions{Verbosity: 1 + verbose, Progress: progress}
+	if quiet {
+		options.Verbosity = 0
+		if !cmd.Flags().Changed("progress") {
+			options.Progress = false
+		}
+	}
+	if noProgress {
+		options.Progress = false
+	}
+	return options
 }
 
 func main() {

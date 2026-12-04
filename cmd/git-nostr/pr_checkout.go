@@ -62,7 +62,7 @@ func prCheckout(cmd *cobra.Command, args []string, client relay.Client) error {
 		}
 	}
 
-	if err := git.FetchPullRequestTip(ctx, revision.Revision.Commit, revision.Revision.CloneURLs, git.DefaultOutputOptions()); err != nil {
+	if err := git.FetchPullRequestTip(ctx, revision.Revision.Commit, revision.Revision.CloneURLs, commandOutput(cmd)); err != nil {
 		return err
 	}
 

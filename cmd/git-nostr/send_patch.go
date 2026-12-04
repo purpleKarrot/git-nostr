@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -28,9 +29,22 @@ func init() {
 }
 
 func normalizePatchCount(args []string) []string {
-	if n := len(args); n > 1 && args[0] == "send-patch" && git.IsPatchCount(args[n-1]) &&
-		!slices.Contains(args[1:n-1], "--") {
-		return slices.Insert(args, n-1, "--")
+	n := len(args)
+	if n < 2 || !git.IsPatchCount(args[n-1]) {
+		return args
+	}
+	// Root output flags may precede the subcommand.
+	for i, arg := range args[:n-1] {
+		if arg == "--" {
+			break
+		}
+		if strings.HasPrefix(arg, "-") {
+			continue
+		}
+		if arg == "send-patch" && !slices.Contains(args[i+1:n-1], "--") {
+			return slices.Insert(args, n-1, "--")
+		}
+		break
 	}
 	return args
 }

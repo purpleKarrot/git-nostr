@@ -76,13 +76,17 @@ func patchSelection(ctx context.Context, selection string) (string, error) {
 }
 
 // ApplyPatches passes ordered mail patches to one Git am invocation.
-func ApplyPatches(ctx context.Context, patches []string) error {
+func ApplyPatches(ctx context.Context, patches []string, options OutputOptions) error {
 	dir, err := os.MkdirTemp("", "git-nostr.dev-am-")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(dir)
-	args := []string{"am", "--"}
+	args := []string{"am"}
+	if options.Verbosity == 0 {
+		args = append(args, "--quiet")
+	}
+	args = append(args, "--")
 	for i, patch := range patches {
 		path := filepath.Join(dir, strconv.Itoa(i))
 		if err := os.WriteFile(path, []byte(patch), 0600); err != nil {

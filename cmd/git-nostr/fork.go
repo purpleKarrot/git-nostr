@@ -149,7 +149,7 @@ func fork(cmd *cobra.Command, args []string, client relay.Client) error {
 
 	var branch string
 	if creating {
-		branch, err = seedFork(ctx, provider, name, repo.Clone[0])
+		branch, err = seedFork(ctx, provider, name, repo.Clone[0], commandOutput(cmd))
 		if err != nil {
 			return err
 		}
@@ -179,8 +179,8 @@ func fork(cmd *cobra.Command, args []string, client relay.Client) error {
 	return nil
 }
 
-func seedFork(ctx context.Context, provider hosting.Provider, id, gitURL string) (string, error) {
-	ref, tip, err := git.FetchDefaultBranch(ctx, "origin", git.DefaultOutputOptions())
+func seedFork(ctx context.Context, provider hosting.Provider, id, gitURL string, options git.OutputOptions) (string, error) {
+	ref, tip, err := git.FetchDefaultBranch(ctx, "origin", options)
 	if err != nil {
 		return "", err
 	}
@@ -190,7 +190,7 @@ func seedFork(ctx context.Context, provider hosting.Provider, id, gitURL string)
 		return "", err
 	}
 
-	if err := git.PushBranch(ctx, gitURL, tip, ref, git.DefaultOutputOptions()); err != nil {
+	if err := git.PushBranch(ctx, gitURL, tip, ref, options); err != nil {
 		return "", fmt.Errorf("created hosted fork at %s but could not seed %s: %w", gitURL, branch, err)
 	}
 

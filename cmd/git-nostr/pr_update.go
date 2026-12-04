@@ -76,7 +76,7 @@ func prUpdate(cmd *cobra.Command, _ []string, client relay.Client) error {
 			var pr repository.PullRequest
 			pr, err = target.CheckUpdate(ctx, pubkey, client)
 			if err == nil {
-				err = checkUpdateTip(ctx, pr.Revision, commit, force)
+				err = checkUpdateTip(ctx, pr.Revision, commit, force, commandOutput(cmd))
 			}
 			if err == nil {
 				err = publish.Revision(ctx, signer, pr, target.Address, target.Repository, commit, source, client)
@@ -94,7 +94,7 @@ func prUpdate(cmd *cobra.Command, _ []string, client relay.Client) error {
 	return errors.Join(failures...)
 }
 
-func checkUpdateTip(ctx context.Context, tip repository.Revision, commit string, force bool) error {
+func checkUpdateTip(ctx context.Context, tip repository.Revision, commit string, force bool, options git.OutputOptions) error {
 	if tip.Commit == "" {
 		return errors.New("PR tip must have a commit ID and clone URLs")
 	}
@@ -105,7 +105,7 @@ func checkUpdateTip(ctx context.Context, tip repository.Revision, commit string,
 		return nil
 	}
 	if !git.HasCommit(ctx, tip.Commit) {
-		if err := git.FetchPullRequestTip(ctx, tip.Commit, tip.CloneURLs, git.DefaultOutputOptions()); err != nil {
+		if err := git.FetchPullRequestTip(ctx, tip.Commit, tip.CloneURLs, options); err != nil {
 			return fmt.Errorf("fetch current PR tip for ancestry check: %w", err)
 		}
 	}

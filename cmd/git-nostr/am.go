@@ -29,5 +29,5 @@ func am(cmd *cobra.Command, args []string, client relay.Client) error {
 		return err
 	}
 
-	return git.ApplyPatches(ctx, patches)
+	return git.ApplyPatches(ctx, patches, commandOutput(cmd))
 }
