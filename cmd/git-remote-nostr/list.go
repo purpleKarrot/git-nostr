@@ -6,43 +6,58 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 
 	"git-nostr.dev/internal/git"
 )
 
-func (t *transport) list(ctx context.Context) error {
+func (t *transport) list(ctx context.Context, args string) error {
+	if t.batchCommand != "" || (args != "" && args != "for-push") {
+		return errors.New("unexpected list request")
+	}
 	if t.tip != "" {
 		_, err := fmt.Fprintf(t.out, "%s HEAD\n\n", t.tip)
 		return err
 	}
-	var failures []error
-	for _, endpoint := range t.endpoints {
-		refs, err := git.RemoteRefs(ctx, endpoint)
-		if err != nil {
-			failures = append(failures, err)
-			continue
-		}
-		t.endpoint = endpoint
-		symbolicRefs := make(map[string]bool)
-		for _, ref := range refs {
-			if symbolicRefs[ref.Name] || strings.HasSuffix(ref.Name, "^{}") {
-				continue
-			}
-			value := ref.ID
-			if ref.Target != "" {
-				value = "@" + ref.Target
-				symbolicRefs[ref.Name] = true
-			}
-			if _, err := fmt.Fprintf(t.out, "%s %s\n", value, ref.Name); err != nil {
-				return err
-			}
-		}
-		_, err = fmt.Fprintln(t.out)
+	endpoint, refs, err := discoverRemoteRefs(ctx, t.endpoints)
+	if err != nil {
 		return err
 	}
-	if err := errors.Join(failures...); err != nil {
-		return fmt.Errorf("no reachable Git endpoint: %w", err)
+	t.endpoint = endpoint
+	return writeRemoteRefs(t.out, refs)
+}
+
+func discoverRemoteRefs(ctx context.Context, endpoints []string) (string, []git.RemoteRef, error) {
+	var failures []error
+	for _, endpoint := range endpoints {
+		refs, err := git.RemoteRefs(ctx, endpoint)
+		if err == nil {
+			return endpoint, refs, nil
+		}
+		failures = append(failures, err)
 	}
-	return errors.New("announcement has no Git endpoint")
+	if err := errors.Join(failures...); err != nil {
+		return "", nil, fmt.Errorf("no reachable Git endpoint: %w", err)
+	}
+	return "", nil, errors.New("announcement has no Git endpoint")
+}
+
+func writeRemoteRefs(out io.Writer, refs []git.RemoteRef) error {
+	symbolicRefs := make(map[string]bool)
+	for _, ref := range refs {
+		if symbolicRefs[ref.Name] || strings.HasSuffix(ref.Name, "^{}") {
+			continue
+		}
+		value := ref.ID
+		if ref.Target != "" {
+			value = "@" + ref.Target
+			symbolicRefs[ref.Name] = true
+		}
+		if _, err := fmt.Fprintf(out, "%s %s\n", value, ref.Name); err != nil {
+			return err
+		}
+	}
+	_, err := fmt.Fprintln(out)
+	return err
 }

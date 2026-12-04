@@ -18,7 +18,18 @@ import (
 	"fiatjaf.com/nostr"
 )
 
-func (t *transport) push(ctx context.Context, batch []string) error {
+func pushRefs(ctx context.Context, t *transport, refspecs []string) error {
+	destinations := make([]string, 0, len(refspecs))
+	for _, spec := range refspecs {
+		if spec == "" || strings.ContainsAny(spec, " \t") {
+			return errors.New("invalid push request")
+		}
+		_, ref, ok := strings.Cut(spec, ":")
+		if !ok || !strings.HasPrefix(ref, "refs/") {
+			return fmt.Errorf("invalid push refspec %q", spec)
+		}
+		destinations = append(destinations, ref)
+	}
 	if t.readOnly {
 		return errors.New("Nostr event URLs are fetch-only")
 	}
@@ -26,14 +37,10 @@ func (t *transport) push(ctx context.Context, batch []string) error {
 		return errors.New("push requested before endpoint selection")
 	}
 	options := git.PushOptions{DryRun: t.dryRun, Atomic: t.atomic}
-	destinations := make([]string, 0, len(batch))
-	refspecs := make([]string, 0, len(batch))
+	preparedRefspecs := make([]string, 0, len(refspecs))
 	revisions := make(map[string]pushedRevision)
-	for _, spec := range batch {
-		_, ref, ok := strings.Cut(spec, ":")
-		if !ok || !strings.HasPrefix(ref, "refs/") {
-			return fmt.Errorf("invalid push refspec %q", spec)
-		}
+	for i, spec := range refspecs {
+		ref := destinations[i]
 		if id, leased := t.leases[ref]; leased {
 			options.Leases = append(options.Leases, ref+":"+id)
 			// A forced refspec would override the lease in the nested push.
@@ -46,15 +53,14 @@ func (t *transport) push(ctx context.Context, batch []string) error {
 				revisions[ref] = revision
 			}
 		}
-		destinations = append(destinations, ref)
-		refspecs = append(refspecs, spec)
+		preparedRefspecs = append(preparedRefspecs, spec)
 	}
 	if !t.dryRun {
-		if err := t.authorizePush(ctx); err != nil {
+		if err := authorizePush(ctx, t); err != nil {
 			return err
 		}
 	}
-	out, pushErr := git.PushNetworkRefs(ctx, t.endpoint, refspecs, options)
+	out, pushErr := git.PushNetworkRefs(ctx, t.endpoint, preparedRefspecs, options)
 	statuses := pushStatuses(out)
 	changed := false
 	for _, ref := range destinations {
@@ -82,7 +88,7 @@ func (t *transport) push(ctx context.Context, batch []string) error {
 		}
 		for _, ref := range destinations {
 			if revision, ok := revisions[ref]; ok && statuses[ref].changed {
-				t.publishRevisions(ctx, t.signer, ref, revision)
+				publishRevisions(ctx, t, t.signer, ref, revision)
 			}
 		}
 	}
@@ -90,7 +96,7 @@ func (t *transport) push(ctx context.Context, batch []string) error {
 	return err
 }
 
-func (t *transport) authorizePush(ctx context.Context) error {
+func authorizePush(ctx context.Context, t *transport) error {
 	if t.signer == nil {
 		signer, err := signing.Load(ctx)
 		if err != nil {
@@ -109,7 +115,7 @@ func (t *transport) authorizePush(ctx context.Context) error {
 	return nil
 }
 
-func (t *transport) publishRevisions(ctx context.Context, signer nostr.Signer, destination string, revision pushedRevision) {
+func publishRevisions(ctx context.Context, t *transport, signer nostr.Signer, destination string, revision pushedRevision) {
 	pubkey, err := signer.GetPublicKey(ctx)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Git accepted %s; could not get the PR revision signer's public key: %v\n", destination, err)

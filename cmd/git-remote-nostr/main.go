@@ -44,17 +44,18 @@ func run(ctx context.Context, repositoryURL string, input io.Reader, output io.W
 	if err != nil {
 		return err
 	}
-	transport := transport{
+	t := transport{
 		endpoints:   source.Clone,
 		upstream:    source.Upstream,
 		out:         output,
+		leases:      make(map[string]string),
 		address:     source.Address,
 		stateClient: client.WithRelays(source.Relays),
 		client:      client,
 		readOnly:    source.ReadOnly,
 		tip:         source.Commit,
 	}
-	return transport.serve(ctx, bufio.NewScanner(input))
+	return serve(ctx, &t, bufio.NewScanner(input))
 }
 
 type transport struct {
@@ -62,6 +63,7 @@ type transport struct {
 	upstream    string
 	endpoint    string
 	out         io.Writer
+	cloning     bool
 	dryRun      bool
 	atomic      bool
 	leases      map[string]string
@@ -71,59 +73,69 @@ type transport struct {
 	signer      nostr.Signer
 	readOnly    bool
 	tip         string
+
+	batchCommand string
+	batch        []string
 }
 
-func (t *transport) serve(ctx context.Context, input *bufio.Scanner) error {
+func serve(ctx context.Context, t *transport, input *bufio.Scanner) error {
 	for input.Scan() {
-		command, value, _ := strings.Cut(input.Text(), " ")
-		var err error
-		switch command {
-		case "":
-			return nil
-		case "capabilities":
-			if t.readOnly {
-				_, err = fmt.Fprint(t.out, "fetch\noption\n\n")
-			} else {
-				_, err = fmt.Fprint(t.out, "fetch\npush\noption\n\n")
-			}
-		case "option":
-			err = t.option(ctx, value)
-		case "list":
-			err = t.list(ctx)
-		case "fetch", "push":
-			var batch []string
-			batch, err = readBatch(input, command, value)
-			if err == nil {
-				if command == "fetch" {
-					err = t.fetch(ctx, batch)
-				} else {
-					err = t.push(ctx, batch)
-				}
-			}
-		default:
-			return fmt.Errorf("unsupported remote-helper command %q", command)
-		}
-		if err != nil {
+		command, args, _ := strings.Cut(input.Text(), " ")
+		if err := dispatch(ctx, t, command, args); err != nil {
 			return err
 		}
 	}
 	return input.Err()
 }
 
-func readBatch(input *bufio.Scanner, command, first string) ([]string, error) {
-	batch := []string{first}
-	for input.Scan() {
-		if input.Text() == "" {
-			return batch, nil
-		}
-		value, ok := strings.CutPrefix(input.Text(), command+" ")
-		if !ok {
-			return nil, fmt.Errorf("unexpected line in %s batch", command)
-		}
-		batch = append(batch, value)
+func dispatch(ctx context.Context, t *transport, command, args string) error {
+	switch command {
+	case "":
+		return t.finish(ctx)
+	case "capabilities":
+		return t.capabilities()
+	case "option":
+		return t.option(args)
+	case "list":
+		return t.list(ctx, args)
+	case "fetch", "push":
+		return appendRequest(t, command, args)
+	default:
+		return fmt.Errorf("unsupported remote-helper command %q", command)
 	}
-	if err := input.Err(); err != nil {
-		return nil, err
+}
+
+func appendRequest(t *transport, command, arg string) error {
+	if t.batchCommand != "" && t.batchCommand != command {
+		return fmt.Errorf("unexpected %s request in %s batch",
+			command, t.batchCommand)
 	}
-	return nil, io.ErrUnexpectedEOF
+	t.batchCommand = command
+	t.batch = append(t.batch, arg)
+	return nil
+}
+
+func (t *transport) finish(ctx context.Context) error {
+	command, batch := t.batchCommand, t.batch
+	t.batchCommand, t.batch = "", nil
+
+	switch command {
+	case "":
+		return nil
+	case "fetch":
+		return fetchObjects(ctx, t, batch)
+	case "push":
+		return pushRefs(ctx, t, batch)
+	default:
+		panic("invalid batch command")
+	}
+}
+
+func (t *transport) capabilities() error {
+	capabilities := []string{"fetch", "option"}
+	if !t.readOnly {
+		capabilities = append(capabilities, "push")
+	}
+	_, err := fmt.Fprint(t.out, strings.Join(capabilities, "\n")+"\n\n")
+	return err
 }
