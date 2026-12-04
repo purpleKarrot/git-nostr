@@ -68,6 +68,8 @@ func announce(cmd *cobra.Command, _ []string, client relay.Client) error {
 		return err
 	}
 
+	draft.Relays = client.WithRelays(draft.Relays).URLs()
+
 	// maybe support a `--force` or `--always` option?
 	if reflect.DeepEqual(current, draft) {
 		return nil

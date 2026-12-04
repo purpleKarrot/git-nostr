@@ -14,8 +14,10 @@ import (
 
 // Announcement publishes a repository draft, preserving tags outside the edited fields.
 func Announcement(ctx context.Context, client relay.Client, signer nostr.Signer, repo nip34.Repository) error {
+	publisher := client.WithRelays(repo.Relays)
+	repo.Relays = publisher.URLs()
 	event := repo.ToEvent()
-	editable := []string{"name", "description", "web", "clone"}
+	editable := []string{"name", "description", "web", "clone", "relays"}
 	tags := slices.DeleteFunc(slices.Clone(repo.Tags), func(tag nostr.Tag) bool {
 		return len(tag) > 0 && slices.Contains(editable, tag[0])
 	})
@@ -26,6 +28,6 @@ func Announcement(ctx context.Context, client relay.Client, signer nostr.Signer,
 	}
 	event.Tags = tags
 	event.CreatedAt = max(event.CreatedAt, repo.CreatedAt+1)
-	_, _, err := client.Publish(ctx, signer, event)
+	_, _, err := publisher.Publish(ctx, signer, event)
 	return err
 }

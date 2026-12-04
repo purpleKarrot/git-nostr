@@ -31,12 +31,18 @@ shells, run `git nostr completion -h`.
 
 ## Nostr setup
 
-Configure at least one relay you use for Git collaboration. Repeat the command
-to add more relays.
+Configure relays you use for Git collaboration. Repeat the command to add
+more relays. URLs with relay hints can be resolved without local relay
+configuration; creating or initializing a repository or locating a personal
+fork requires configured relays.
 
 ```sh
 git config --global --add nostr.relay wss://relay.example.org
 ```
+
+Configured relays are used in addition to relay hints and advertised repository
+relays. Run `git nostr announce` after adding a relay to publish the updated
+announcement to the expanded relay set.
 
 You can clone and fetch without a signing key. The first time you sign, enter
 your `nsec`, hex private key, `ncryptsec`, or `bunker://` URL at the prompt.
