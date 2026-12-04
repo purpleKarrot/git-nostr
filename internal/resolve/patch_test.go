@@ -46,6 +46,8 @@ func (c *patchSeriesClient) FetchEvent(_ context.Context, id nostr.ID) (nostr.Ev
 	return event, nil
 }
 
+func (*patchSeriesClient) RemoveRelay(string) {}
+
 func (*patchSeriesClient) URLs() []string {
 	panic("unexpected URLs call")
 }

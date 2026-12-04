@@ -47,6 +47,8 @@ func (c *gitURLClient) FetchEvent(_ context.Context, id nostr.ID) (nostr.Event, 
 	}, nil
 }
 
+func (*gitURLClient) RemoveRelay(string) {}
+
 func (*gitURLClient) URLs() []string {
 	panic("unexpected URLs call")
 }

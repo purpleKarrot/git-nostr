@@ -39,8 +39,10 @@ func TestClient(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if client.WithRelays(nil) != client {
-		t.Fatal("empty relay list should reuse the client")
+	selection := client.WithRelays(nil)
+	selection.RemoveRelay(first)
+	if len(selection.URLs()) != 1 || len(client.URLs()) != 2 {
+		t.Fatal("removing a relay must not change the parent selection")
 	}
 	events, err := client.Fetch(context.Background(), filter)
 	if err != nil || len(events) != 2 || events[0].Content == events[1].Content {

@@ -59,6 +59,8 @@ func (pullRequestClient) Fetch(_ context.Context, filter nostr.Filter) ([]nostr.
 	return nil, nil
 }
 
+func (pullRequestClient) RemoveRelay(string) {}
+
 func (pullRequestClient) URLs() []string {
 	panic("unexpected URLs call")
 }

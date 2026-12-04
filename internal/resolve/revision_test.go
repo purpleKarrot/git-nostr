@@ -88,6 +88,8 @@ func (c revisionClient) Fetch(_ context.Context, filter nostr.Filter) ([]nostr.E
 	return []nostr.Event{newer, current}, nil
 }
 
+func (revisionClient) RemoveRelay(string) {}
+
 func (revisionClient) URLs() []string {
 	panic("unexpected URLs call")
 }

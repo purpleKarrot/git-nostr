@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: ISC
 
-// Package relay sends and receives Nostr events through a fixed set of relays.
+// Package relay sends and receives Nostr events through a selected set of relays.
 package relay
 
 import (
@@ -18,8 +18,11 @@ const fetchTimeout = 5 * time.Second
 
 // Client fetches and publishes Nostr events through a selected set of relays.
 type Client interface {
-	// WithRelays selects usable relay URLs, or keeps the current client if there are none.
+	// WithRelays creates an independent selection, using the current URLs if no supplied URLs are usable.
 	WithRelays(relays []string) Client
+
+	// RemoveRelay excludes a selected URL without closing its pooled connection.
+	RemoveRelay(url string)
 
 	// URLs returns a copy of the selected relay URLs.
 	URLs() []string
@@ -52,9 +55,15 @@ func NewClient(pool *nostr.Pool, relays []string) (Client, error) {
 func (c *client) WithRelays(relays []string) Client {
 	urls := relayURLs(relays)
 	if len(urls) == 0 {
-		return c
+		urls = slices.Clone(c.urls)
 	}
 	return &client{pool: c.pool, urls: urls}
+}
+
+func (c *client) RemoveRelay(url string) {
+	c.urls = slices.DeleteFunc(c.urls, func(selected string) bool {
+		return selected == url
+	})
 }
 
 func (c *client) URLs() []string {

@@ -80,6 +80,8 @@ func (*announcementClient) Fetch(_ context.Context, filter nostr.Filter) ([]nost
 	}, nil
 }
 
+func (*announcementClient) RemoveRelay(string) {}
+
 func (*announcementClient) URLs() []string {
 	panic("unexpected URLs call")
 }
