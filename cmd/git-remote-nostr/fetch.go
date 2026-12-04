@@ -29,10 +29,10 @@ func fetchObjects(ctx context.Context, t *transport, requests []string) error {
 		}
 	}
 	if tip != "" {
-		if err := git.FetchPullRequestTip(ctx, tip, t.source.Clone); err != nil {
+		if err := git.FetchPullRequestTip(ctx, tip, t.source.Clone, t.output); err != nil {
 			return err
 		}
-	} else if err := git.FetchNetworkObjects(ctx, t.endpoint, ids); err != nil {
+	} else if err := git.FetchNetworkObjects(ctx, t.endpoint, ids, t.output); err != nil {
 		return fmt.Errorf("fetch from %s: %w", t.endpoint, err)
 	}
 	_, err = fmt.Fprintln(t.out)

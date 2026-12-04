@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 
+	"git-nostr.dev/internal/git"
 	"git-nostr.dev/internal/relay"
 	"git-nostr.dev/internal/resolve"
 	"git-nostr.dev/internal/settings"
@@ -45,6 +46,7 @@ func run(ctx context.Context, repositoryURL string, input io.Reader, output io.W
 		out:    output,
 		client: client,
 		leases: make(map[string]string),
+		output: git.DefaultOutputOptions(),
 	}
 	return serve(ctx, &t, bufio.NewScanner(input))
 }
@@ -60,6 +62,7 @@ type transport struct {
 	dryRun       bool
 	atomic       bool
 	leases       map[string]string
+	output       git.OutputOptions
 	batchCommand string
 	batch        []string
 }

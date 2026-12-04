@@ -11,10 +11,25 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+
+	"golang.org/x/term"
 )
 
+// OutputOptions selects the output of Git transfers.
+type OutputOptions struct {
+	Verbosity int
+	Progress  bool
+}
+
+func DefaultOutputOptions() OutputOptions {
+	return OutputOptions{
+		Verbosity: 1,
+		Progress:  term.IsTerminal(int(os.Stderr.Fd())),
+	}
+}
+
 // FetchDefaultBranch fetches the advertised default tip without updating local refs.
-func FetchDefaultBranch(ctx context.Context, remote string) (string, string, error) {
+func FetchDefaultBranch(ctx context.Context, remote string, preferences OutputOptions) (string, string, error) {
 	out, err := run(ctx, "", "ls-remote", "--symref", "--", remote, "HEAD")
 	if err != nil {
 		return "", "", fmt.Errorf("read upstream default branch: %w", err)
@@ -32,7 +47,7 @@ func FetchDefaultBranch(ctx context.Context, remote string) (string, string, err
 	if ref == "" || tip == "" {
 		return "", "", fmt.Errorf("%s has no advertised default branch with a commit", remote)
 	}
-	cmd := exec.CommandContext(ctx, "git", objectFetchArgs(remote, []string{tip})...)
+	cmd := exec.CommandContext(ctx, "git", objectFetchArgs(remote, []string{tip}, preferences)...)
 	if _, err := gitOutput(cmd); err != nil {
 		return "", "", fmt.Errorf("fetch upstream default tip: %w", err)
 	}
@@ -40,8 +55,11 @@ func FetchDefaultBranch(ctx context.Context, remote string) (string, string, err
 }
 
 // PushBranch pushes one object to a branch using the configured Git transport.
-func PushBranch(ctx context.Context, endpoint, tip, ref string) error {
-	cmd := exec.CommandContext(ctx, "git", "push", "--no-follow-tags", "--recurse-submodules=no", "--", endpoint, tip+":"+ref)
+func PushBranch(ctx context.Context, endpoint, tip, ref string, preferences OutputOptions) error {
+	args := []string{"push", "--no-follow-tags", "--recurse-submodules=no"}
+	args = append(args, transferOutputArgs(preferences, false)...)
+	args = append(args, "--", endpoint, tip+":"+ref)
+	cmd := exec.CommandContext(ctx, "git", args...)
 	_, err := gitOutput(cmd)
 	return err
 }
@@ -82,16 +100,16 @@ func AdvertisesCommit(ctx context.Context, endpoint, commit string) bool {
 }
 
 // FetchNetworkObjects fetches objects from an event URL without updating local refs.
-func FetchNetworkObjects(ctx context.Context, endpoint string, ids []string) error {
-	_, err := gitOutput(transportCommand(ctx, objectFetchArgs(endpoint, ids)...))
+func FetchNetworkObjects(ctx context.Context, endpoint string, ids []string, preferences OutputOptions) error {
+	_, err := gitOutput(transportCommand(ctx, objectFetchArgs(endpoint, ids, preferences)...))
 	return err
 }
 
 // FetchPullRequestTip tries the signed PR's clone URLs in order for the selected commit.
-func FetchPullRequestTip(ctx context.Context, commit string, endpoints []string) error {
+func FetchPullRequestTip(ctx context.Context, commit string, endpoints []string, preferences OutputOptions) error {
 	var failures []error
 	for _, endpoint := range endpoints {
-		if err := FetchNetworkObjects(ctx, endpoint, []string{commit}); err != nil {
+		if err := FetchNetworkObjects(ctx, endpoint, []string{commit}, preferences); err != nil {
 			failures = append(failures, err)
 			continue
 		}
@@ -110,8 +128,9 @@ func IsNostrURL(endpoint string) bool {
 
 // PushOptions controls a network push.
 type PushOptions struct {
-	// DryRun checks the push without updating remote refs.
+	Output OutputOptions
 
+	// DryRun checks the push without updating remote refs.
 	DryRun bool
 
 	// Atomic requires the remote to apply all ref updates together.
@@ -133,6 +152,7 @@ func PushNetworkRefs(ctx context.Context, endpoint string, refspecs []string, op
 	for _, lease := range options.Leases {
 		args = append(args, "--force-with-lease="+lease)
 	}
+	args = append(args, transferOutputArgs(options.Output, true)...)
 	args = append(args, "--", endpoint)
 	return gitOutput(transportCommand(ctx, append(args, refspecs...)...))
 }
@@ -162,10 +182,29 @@ func parseRemoteRefs(out []byte) []RemoteRef {
 	return refs
 }
 
-func objectFetchArgs(endpoint string, ids []string) []string {
+func objectFetchArgs(endpoint string, ids []string, preferences OutputOptions) []string {
 	args := []string{"fetch", "--no-tags", "--no-write-fetch-head", "--no-auto-maintenance",
-		"--no-recurse-submodules", "--refmap=", "--", endpoint}
+		"--no-recurse-submodules", "--refmap="}
+	args = append(args, transferOutputArgs(preferences, false)...)
+	args = append(args, "--", endpoint)
 	return append(args, ids...)
+}
+
+// A porcelain push must report every requested ref, even in quiet mode.
+func transferOutputArgs(preferences OutputOptions, porcelain bool) []string {
+	var args []string
+	if preferences.Verbosity == 0 && !porcelain {
+		args = append(args, "--quiet")
+	}
+	for i := 1; i < preferences.Verbosity; i++ {
+		args = append(args, "--verbose")
+	}
+	if preferences.Progress {
+		args = append(args, "--progress")
+	} else {
+		args = append(args, "--no-progress")
+	}
+	return args
 }
 
 func transportCommand(ctx context.Context, args ...string) *exec.Cmd {

@@ -39,7 +39,7 @@ func pushRefs(ctx context.Context, t *transport, refspecs []string) error {
 	if t.endpoint == "" {
 		return errors.New("push requested before endpoint selection")
 	}
-	options := git.PushOptions{DryRun: t.dryRun, Atomic: t.atomic}
+	options := git.PushOptions{Output: t.output, DryRun: t.dryRun, Atomic: t.atomic}
 	preparedRefspecs := make([]string, 0, len(refspecs))
 	revisions := make(map[string]pushedRevision)
 	for i, spec := range refspecs {

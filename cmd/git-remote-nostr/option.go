@@ -11,6 +11,8 @@ import (
 func (t *transport) option(args string) error {
 	name, setting, _ := strings.Cut(args, " ")
 	switch name {
+	case "atomic":
+		t.atomic = setting == "true"
 	case "cas":
 		if decoded, err := strconv.Unquote(setting); err == nil {
 			setting = decoded
@@ -21,8 +23,10 @@ func (t *transport) option(args string) error {
 		t.cloning = setting == "true"
 	case "dry-run":
 		t.dryRun = setting == "true"
-	case "atomic":
-		t.atomic = setting == "true"
+	case "progress":
+		t.output.Progress = setting == "true"
+	case "verbosity":
+		t.output.Verbosity, _ = strconv.Atoi(setting)
 	default:
 		_, err := fmt.Fprintln(t.out, "unsupported")
 		return err

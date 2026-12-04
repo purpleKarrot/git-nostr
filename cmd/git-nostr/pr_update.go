@@ -105,7 +105,7 @@ func checkUpdateTip(ctx context.Context, tip repository.Revision, commit string,
 		return nil
 	}
 	if !git.HasCommit(ctx, tip.Commit) {
-		if err := git.FetchPullRequestTip(ctx, tip.Commit, tip.CloneURLs); err != nil {
+		if err := git.FetchPullRequestTip(ctx, tip.Commit, tip.CloneURLs, git.DefaultOutputOptions()); err != nil {
 			return fmt.Errorf("fetch current PR tip for ancestry check: %w", err)
 		}
 	}
