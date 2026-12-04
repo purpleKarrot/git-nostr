@@ -10,17 +10,25 @@ import (
 	"strings"
 
 	"git-nostr.dev/internal/git"
+	"git-nostr.dev/internal/resolve"
 )
 
 func (t *transport) list(ctx context.Context, args string) error {
 	if t.batchCommand != "" || (args != "" && args != "for-push") {
 		return errors.New("unexpected list request")
 	}
-	if t.tip != "" {
-		_, err := fmt.Fprintf(t.out, "%s HEAD\n\n", t.tip)
+	if t.source == nil {
+		source, err := resolve.GitURL(ctx, t.url, t.client)
+		if err != nil {
+			return err
+		}
+		t.source = &source
+	}
+	if t.source.Commit != "" {
+		_, err := fmt.Fprintf(t.out, "%s HEAD\n\n", t.source.Commit)
 		return err
 	}
-	endpoint, refs, err := discoverRemoteRefs(ctx, t.endpoints)
+	endpoint, refs, err := discoverRemoteRefs(ctx, t.source.Clone)
 	if err != nil {
 		return err
 	}

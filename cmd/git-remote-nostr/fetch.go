@@ -12,21 +12,24 @@ import (
 )
 
 func fetchObjects(ctx context.Context, t *transport, requests []string) error {
-	ids, err := fetchObjectIDs(requests, t.tip)
+	if t.source == nil {
+		return errors.New("fetch requested before endpoint selection")
+	}
+	tip := t.source.Commit
+	ids, err := fetchObjectIDs(requests, tip)
 	if err != nil {
 		return err
 	}
-	if t.endpoint == "" && t.tip == "" {
+	if t.endpoint == "" && tip == "" {
 		return errors.New("fetch requested before endpoint selection")
 	}
-	if t.cloning && t.upstream != "" {
-		if err := git.AddRemote(ctx, "", "upstream", t.upstream); err != nil {
+	if t.cloning && t.source.Upstream != "" {
+		if err := restoreUpstream(ctx, t.source.Upstream); err != nil {
 			return fmt.Errorf("restore upstream remote: %w", err)
 		}
-		t.upstream = ""
 	}
-	if t.tip != "" {
-		if err := git.FetchPullRequestTip(ctx, t.tip, t.endpoints); err != nil {
+	if tip != "" {
+		if err := git.FetchPullRequestTip(ctx, tip, t.source.Clone); err != nil {
 			return err
 		}
 	} else if err := git.FetchNetworkObjects(ctx, t.endpoint, ids); err != nil {
@@ -34,6 +37,22 @@ func fetchObjects(ctx context.Context, t *transport, requests []string) error {
 	}
 	_, err = fmt.Fprintln(t.out)
 	return err
+}
+
+func restoreUpstream(ctx context.Context, upstream string) error {
+	urls, err := git.ConfigGetAll(ctx, "remote.upstream.url")
+	if err != nil {
+		return err
+	}
+	for _, url := range urls {
+		if url != upstream {
+			return errors.New("upstream remote already exists with a different URL")
+		}
+	}
+	if len(urls) != 0 {
+		return nil
+	}
+	return git.AddRemote(ctx, "", "upstream", upstream)
 }
 
 func fetchObjectIDs(requests []string, tip string) ([]string, error) {

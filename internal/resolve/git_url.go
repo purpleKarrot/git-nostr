@@ -36,6 +36,12 @@ type GitSource struct {
 	ReadOnly bool
 }
 
+// IsEventURL reports whether raw has the fetch-only Git event URL form.
+func IsEventURL(raw string) bool {
+	value, ok := strings.CutPrefix(raw, repository.URLPrefix)
+	return ok && strings.HasPrefix(strings.ToLower(value), "nevent1") && !strings.Contains(value, "/")
+}
+
 // GitURL resolves a nostr:// repository URL or nostr://<nevent> to Git
 // endpoints. Repository URLs use the newest verified announcement for the
 // address. Event URLs are fetch-only. An announcement or PR revision event
@@ -45,9 +51,8 @@ type GitSource struct {
 // Each lookup uses usable hints from the reference being resolved, with the
 // client's relays as the fallback.
 func GitURL(ctx context.Context, raw string, client relay.Client) (GitSource, error) {
-	if value, ok := strings.CutPrefix(raw, repository.URLPrefix); ok &&
-		strings.HasPrefix(strings.ToLower(value), "nevent1") && !strings.Contains(value, "/") {
-		return eventGitSource(ctx, value, client)
+	if IsEventURL(raw) {
+		return eventGitSource(ctx, strings.TrimPrefix(raw, repository.URLPrefix), client)
 	}
 	address, err := repository.ResolveURL(ctx, raw)
 	if err != nil {

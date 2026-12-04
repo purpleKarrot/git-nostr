@@ -40,40 +40,26 @@ func run(ctx context.Context, repositoryURL string, input io.Reader, output io.W
 		return err
 	}
 
-	source, err := resolve.GitURL(ctx, repositoryURL, client)
-	if err != nil {
-		return err
-	}
 	t := transport{
-		endpoints:   source.Clone,
-		upstream:    source.Upstream,
-		out:         output,
-		leases:      make(map[string]string),
-		address:     source.Address,
-		stateClient: client.WithRelays(source.Relays),
-		client:      client,
-		readOnly:    source.ReadOnly,
-		tip:         source.Commit,
+		url:    repositoryURL,
+		out:    output,
+		client: client,
+		leases: make(map[string]string),
 	}
 	return serve(ctx, &t, bufio.NewScanner(input))
 }
 
 type transport struct {
-	endpoints   []string
-	upstream    string
-	endpoint    string
-	out         io.Writer
-	cloning     bool
-	dryRun      bool
-	atomic      bool
-	leases      map[string]string
-	address     nostr.EntityPointer
-	stateClient relay.Client
-	client      relay.Client
-	signer      nostr.Signer
-	readOnly    bool
-	tip         string
-
+	url          string
+	out          io.Writer
+	client       relay.Client
+	source       *resolve.GitSource
+	endpoint     string
+	signer       nostr.Signer
+	cloning      bool
+	dryRun       bool
+	atomic       bool
+	leases       map[string]string
 	batchCommand string
 	batch        []string
 }
@@ -133,7 +119,7 @@ func (t *transport) finish(ctx context.Context) error {
 
 func (t *transport) capabilities() error {
 	capabilities := []string{"fetch", "option"}
-	if !t.readOnly {
+	if !resolve.IsEventURL(t.url) {
 		capabilities = append(capabilities, "push")
 	}
 	_, err := fmt.Fprint(t.out, strings.Join(capabilities, "\n")+"\n\n")

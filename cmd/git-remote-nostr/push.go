@@ -30,7 +30,10 @@ func pushRefs(ctx context.Context, t *transport, refspecs []string) error {
 		}
 		destinations = append(destinations, ref)
 	}
-	if t.readOnly {
+	if t.source == nil {
+		return errors.New("push requested before endpoint selection")
+	}
+	if t.source.ReadOnly {
 		return errors.New("Nostr event URLs are fetch-only")
 	}
 	if t.endpoint == "" {
@@ -81,7 +84,7 @@ func pushRefs(ctx context.Context, t *transport, refspecs []string) error {
 		if err != nil {
 			err = fmt.Errorf("read hosted refs: %w", err)
 		} else {
-			err = publish.State(ctx, t.stateClient, t.signer, t.address.Identifier, refs)
+			err = publish.State(ctx, t.client.WithRelays(t.source.Relays), t.signer, t.source.Address.Identifier, refs)
 		}
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Git accepted ref updates; Nostr repository state publication failed: %v\n", err)
@@ -108,7 +111,7 @@ func authorizePush(ctx context.Context, t *transport) error {
 	if err != nil {
 		return fmt.Errorf("authorize push: %w", err)
 	}
-	if pubkey != t.address.PublicKey {
+	if pubkey != t.source.Address.PublicKey {
 		return errors.New("authorize push: the Nostr signer must own the repository announcement")
 	}
 
