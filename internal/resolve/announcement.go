@@ -19,8 +19,7 @@ import (
 //   - A nostr:// repository URL, using the forms in [repository.ResolveURL].
 //   - A bare NIP-19 naddr or canonical 30617:<owner-pubkey>:<identifier> address.
 //
-// It uses the resolved address's relay hints when usable and the client's
-// relays otherwise. It returns an error when no valid announcement is found.
+// It uses the resolved address's usable relay hints and the client's relays. It returns an error when no valid announcement is found.
 func Announcement(ctx context.Context, destination string, client relay.Client) (nip34.Repository, error) {
 	address, err := repositoryDestination(ctx, destination)
 	if err != nil {
@@ -38,7 +37,7 @@ func Announcement(ctx context.Context, destination string, client relay.Client) 
 
 // AnnouncementAtAddress fetches the newest signed announcement matching the
 // owner and identifier in a kind-30617 address. It uses usable address hints
-// first and falls back to the client's relays when there are none.
+// followed by the client's relays.
 //
 // For events with the same timestamp, the lowest event ID wins. A completed
 // lookup without a valid match returns false. Relay failures are tolerated

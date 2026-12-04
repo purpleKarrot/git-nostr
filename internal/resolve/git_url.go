@@ -48,8 +48,8 @@ func IsEventURL(raw string) bool {
 // pins the result to that event, while an original PR event follows its
 // latest eligible revision.
 //
-// Each lookup uses usable hints from the reference being resolved, with the
-// client's relays as the fallback.
+// Each lookup uses usable hints from the reference being resolved and the
+// client's relays.
 func GitURL(ctx context.Context, raw string, client relay.Client) (GitSource, error) {
 	if IsEventURL(raw) {
 		return eventGitSource(ctx, strings.TrimPrefix(raw, repository.URLPrefix), client)

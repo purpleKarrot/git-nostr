@@ -16,8 +16,7 @@ import (
 // clone URLs from the latest eligible revision, or from the original PR
 // when there are no eligible revisions.
 //
-// Lookups use each reference's usable relay hints, with the client's relays
-// as fallback. An nevent that identifies a revision is rejected.
+// Lookups use each reference's usable relay hints and the client's relays. An nevent that identifies a revision is rejected.
 func Revision(ctx context.Context, nevent string, client relay.Client) (repository.PullRequest, error) {
 	event, err := eventFromNevent(ctx, nevent, client)
 	if err != nil {

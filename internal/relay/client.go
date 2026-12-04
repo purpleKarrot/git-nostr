@@ -24,7 +24,7 @@ const (
 // Client fetches and publishes Nostr events through a selected set of relays.
 // Clients derived from one another are used sequentially within a command.
 type Client interface {
-	// WithRelays creates an independent selection, using the current URLs if no supplied URLs are usable.
+	// WithRelays creates an independent selection with supplied relays followed by current relays.
 	WithRelays(relays []string) Client
 
 	// RemoveRelay excludes a selected URL without closing its pooled connection.
@@ -63,10 +63,7 @@ func NewClient(pool *nostr.Pool, relays []string, log func(string, ...any)) (Cli
 }
 
 func (c *client) WithRelays(relays []string) Client {
-	urls := relayURLs(relays)
-	if len(urls) == 0 {
-		urls = slices.Clone(c.urls)
-	}
+	urls := relayURLs(slices.Concat(relays, c.urls))
 	return &client{pool: c.pool, urls: urls, failed: c.failed, log: c.log}
 }
 

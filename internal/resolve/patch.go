@@ -17,8 +17,8 @@ import (
 // signed reply links back to the series root. It returns the mail patch
 // contents in application order.
 //
-// The initial lookup uses the nevent's usable relay hints, falling back to
-// the client's relays. The lookup follows usable relay hints in repository
+// The initial lookup uses the nevent's usable relay hints and the client's
+// relays. The lookup follows usable relay hints in repository
 // and predecessor tags as it walks the chain. Missing predecessors and
 // patches with inconsistent authors or repository addresses return errors.
 func PatchSeries(ctx context.Context, nevent string, client relay.Client) ([]string, error) {

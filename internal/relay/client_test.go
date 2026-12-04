@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -40,7 +41,13 @@ func TestClient(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	selection := client.WithRelays(nil)
+	selection := client.WithRelays([]string{second + "/", "invalid", first})
+	if !slices.Equal(selection.URLs(), []string{second, first}) {
+		t.Fatalf("extended selection = %v", selection.URLs())
+	}
+	if !slices.Equal(client.WithRelays([]string{stalled}).URLs(), []string{stalled, first, second}) {
+		t.Fatal("supplied relays must extend the selection")
+	}
 	selection.RemoveRelay(first)
 	if len(selection.URLs()) != 1 || len(client.URLs()) != 2 {
 		t.Fatal("removing a relay must not change the parent selection")
@@ -56,7 +63,9 @@ func TestClient(t *testing.T) {
 	if got, err := client.Fetch(context.Background(), filter); err != nil || len(got) != 2 {
 		t.Fatalf("repeat Fetch = %v, %v", got, err)
 	}
-	selected, err := client.WithRelays([]string{first}).Fetch(t.Context(), filter)
+	reader := client.WithRelays(nil)
+	reader.RemoveRelay(second)
+	selected, err := reader.Fetch(t.Context(), filter)
 	if err != nil || len(selected) != 1 || selected[0].Content != "first" {
 		t.Fatalf("sub-client Fetch = %v, %v", selected, err)
 	}
@@ -75,6 +84,8 @@ func TestClient(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
 	stalledClient := client.WithRelays([]string{stalled})
+	stalledClient.RemoveRelay(first)
+	stalledClient.RemoveRelay(second)
 	if _, err := stalledClient.Fetch(ctx, filter); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("stalled Fetch = %v", err)
 	}
@@ -105,7 +116,9 @@ func TestUnavailableRelay(t *testing.T) {
 	if err != nil || len(events) != 0 {
 		t.Fatalf("empty Fetch = %v, %v", events, err)
 	}
-	if _, err := client.WithRelays([]string{unavailable}).Fetch(t.Context(), nostr.Filter{}); err == nil {
+	reader := client.WithRelays(nil)
+	reader.RemoveRelay(healthy)
+	if _, err := reader.Fetch(t.Context(), nostr.Filter{}); err == nil {
 		t.Fatal("expected failure when no relay is reachable")
 	}
 	if attempts.Load() != 1 || len(client.URLs()) != 2 {
@@ -163,7 +176,9 @@ func TestPartialPublish(t *testing.T) {
 	if len(client.URLs()) != 2 {
 		t.Fatal("publication rejection must not remove a relay from the client")
 	}
-	if _, accepted, err := client.WithRelays([]string{rejected}).Publish(t.Context(), signer, nostr.Event{Kind: 1, Content: "rejected"}); err == nil || len(accepted) != 0 {
+	publisher := client.WithRelays(nil)
+	publisher.RemoveRelay(healthy)
+	if _, accepted, err := publisher.Publish(t.Context(), signer, nostr.Event{Kind: 1, Content: "rejected"}); err == nil || len(accepted) != 0 {
 		t.Fatalf("rejected Publish = %v, %v", accepted, err)
 	}
 }

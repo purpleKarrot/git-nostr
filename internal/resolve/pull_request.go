@@ -29,7 +29,7 @@ type PR struct {
 
 // PullRequest resolves the nevent of an original PR and loads the
 // target repository announcement. Each lookup uses the reference's usable
-// relay hints, with the client's relays as fallback.
+// relay hints and the client's relays.
 //
 // If the announcement is absent, the returned target has an empty repository
 // policy. Call [PR.CheckUpdate] to check whether a signer may
@@ -66,8 +66,8 @@ func newPullRequest(root nostr.Event) (*PR, error) {
 }
 
 // CheckUpdate verifies that pubkey may update the PR. It reads status and
-// revisions using the repository address's usable hints, with the client's
-// relays as fallback.
+// revisions using the repository address's usable hints and the client's
+// relays.
 //
 // It returns the pull request with its current revision, if known.
 func (pr *PR) CheckUpdate(ctx context.Context, pubkey nostr.PubKey, client relay.Client) (repository.PullRequest, error) {
