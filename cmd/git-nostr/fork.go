@@ -139,6 +139,7 @@ func fork(cmd *cobra.Command, args []string, client relay.Client) error {
 			if err != nil || pointer.AsTagReference() != address.AsTagReference() {
 				return errors.New("cannot attach the existing fork while upstream is already configured")
 			}
+			client = client.WithRelays(pointer.RelayHints())
 			forkURL = origin
 		}
 	}
@@ -160,7 +161,7 @@ func fork(cmd *cobra.Command, args []string, client relay.Client) error {
 	}
 
 	if creating || !reflect.DeepEqual(draft, repo) {
-		if err := publish.Announcement(ctx, client, signer, draft); err != nil {
+		if err := publish.Announcement(ctx, client.WithRelays(repo.Relays), signer, draft); err != nil {
 			if creating {
 				return fmt.Errorf("seeded hosted fork at %s but could not publish its announcement: %w", repo.Clone[0], err)
 			}

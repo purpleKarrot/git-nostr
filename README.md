@@ -40,9 +40,7 @@ fork requires configured relays.
 git config --global --add nostr.relay wss://relay.example.org
 ```
 
-Configured relays are used in addition to relay hints and advertised repository
-relays. Run `git nostr announce` after adding a relay to publish the updated
-announcement to the expanded relay set.
+These are also the default advertised relays for new repositories.
 
 You can clone and fetch without a signing key. The first time you sign, enter
 your `nsec`, hex private key, `ncryptsec`, or `bunker://` URL at the prompt.
@@ -189,10 +187,8 @@ in your Git configuration for that protocol.
 git nostr announce
 ```
 
-`git nostr announce` opens a TOML editor for the repository at `origin`. Edit
-the display name, description, website URLs, clone URLs, or hashtags. Git tries
-the clone URLs in the order you list them. Saving changes republishes the
-announcement at the same Nostr URL. The command is silent on success.
+Edit and republish the announcement for `origin`. Use the `relays` field to
+specify where contributors should send patches and issues.
 
 ## Nostr remotes
 

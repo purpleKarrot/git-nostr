@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: ISC
 
-// Package metadata edits the display fields and clone URLs of a Nostr repository.
+// Package metadata edits the public metadata of a Nostr repository.
 package metadata
 
 import (
@@ -11,6 +11,7 @@ import (
 	"slices"
 
 	"git-nostr.dev/internal/git"
+	"git-nostr.dev/internal/relay"
 
 	"fiatjaf.com/nostr"
 	"fiatjaf.com/nostr/nip34"
@@ -22,11 +23,13 @@ type document struct {
 	Description string   `toml:"description"`
 	Web         []string `toml:"web"`
 	Clone       []string `toml:"clone"`
+	Relays      []string `toml:"relays"`
 	Hashtags    []string `toml:"hashtags"`
 }
 
-const editorInstructions = `# Keep all five keys. Use "" to clear text and [] to clear a list.
+const editorInstructions = `# Keep all six keys. Use "" to clear text and [] to clear a list.
 # Put clone URLs in the order you want Git to try them.
+# List the relays you will monitor for patches and issues.
 # Keep push-only URLs in local Git config. After cloning, set one with:
 # git nostr set-push-url <url>
 
@@ -77,6 +80,7 @@ func initDocument(repo nip34.Repository) document {
 		Description: repo.Description,
 		Web:         append([]string{}, repo.Web...),
 		Clone:       append([]string{}, repo.Clone...),
+		Relays:      append([]string{}, repo.Relays...),
 		Hashtags:    []string{},
 	}
 	for tag := range repo.Tags.FindAll("t") {
@@ -96,9 +100,14 @@ func readDocument(path string) (document, error) {
 	if unknown := meta.Undecoded(); len(unknown) != 0 {
 		return document{}, fmt.Errorf("unknown field %q", unknown[0])
 	}
-	for _, key := range []string{"name", "description", "web", "clone", "hashtags"} {
+	for _, key := range []string{"name", "description", "web", "clone", "relays", "hashtags"} {
 		if !meta.IsDefined(key) {
 			return document{}, fmt.Errorf("missing field %q", key)
+		}
+	}
+	for _, url := range doc.Relays {
+		if !relay.ValidURL(url) {
+			return document{}, fmt.Errorf("invalid relay URL %q", url)
 		}
 	}
 	return doc, nil
@@ -111,6 +120,9 @@ func applyDocument(repo nip34.Repository, before, after document) nip34.Reposito
 	}
 	if !slices.Equal(before.Clone, after.Clone) {
 		repo.Clone = after.Clone
+	}
+	if !slices.Equal(before.Relays, after.Relays) {
+		repo.Relays = after.Relays
 	}
 	if !slices.Equal(before.Hashtags, after.Hashtags) {
 		repo.Tags = slices.DeleteFunc(slices.Clone(repo.Tags), func(tag nostr.Tag) bool {

@@ -12,10 +12,10 @@ import (
 	"fiatjaf.com/nostr/nip34"
 )
 
-// Announcement publishes a repository draft, preserving tags outside the edited fields.
+// Announcement publishes a repository draft to the advertised and selected relays,
+// preserving tags outside the edited fields.
 func Announcement(ctx context.Context, client relay.Client, signer nostr.Signer, repo nip34.Repository) error {
 	publisher := client.WithRelays(repo.Relays)
-	repo.Relays = publisher.URLs()
 	event := repo.ToEvent()
 	editable := []string{"name", "description", "web", "clone", "relays"}
 	tags := slices.DeleteFunc(slices.Clone(repo.Tags), func(tag nostr.Tag) bool {

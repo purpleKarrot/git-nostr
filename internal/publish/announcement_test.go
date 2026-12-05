@@ -15,28 +15,36 @@ import (
 
 func TestAnnouncementRelays(t *testing.T) {
 	const advertised = "wss://advertised.example"
+	const previous = "wss://previous.example"
+	const hint = "wss://hint.example"
 	const configured = "wss://configured.example"
 	pool := nostr.NewPool()
 	defer pool.Close("test finished")
-	selected := relay.NewClient(pool, []string{configured}, nil)
-	client := announcementPublisher{Client: selected, t: t, want: []string{advertised, configured}}
+	selected := relay.NewClient(pool, []string{previous, hint, configured}, nil)
+	client := announcementPublisher{
+		Client: selected,
+		t:      t,
+		want:   []string{advertised, previous, hint, configured},
+		relays: []string{advertised},
+	}
 	repo := nip34.Repository{
 		ID:     "project",
 		Relays: []string{advertised},
 	}
-	repo.Event.Tags = nostr.Tags{{"d", "project"}, {"relays", advertised}, {"custom", "preserved"}}
+	repo.Event.Tags = nostr.Tags{{"d", "project"}, {"relays", previous}, {"custom", "preserved"}}
 	if err := Announcement(t.Context(), client, nil, repo); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(repo.Relays, []string{advertised}) || !slices.Equal(selected.URLs(), []string{configured}) {
+	if !slices.Equal(repo.Relays, []string{advertised}) || !slices.Equal(selected.URLs(), []string{previous, hint, configured}) {
 		t.Fatal("publication modified its input relay lists")
 	}
 }
 
 type announcementPublisher struct {
 	relay.Client
-	t    *testing.T
-	want []string
+	t      *testing.T
+	want   []string
+	relays []string
 }
 
 func (p announcementPublisher) WithRelays(relays []string) relay.Client {
@@ -49,7 +57,7 @@ func (p announcementPublisher) Publish(_ context.Context, _ nostr.Signer, event 
 	if !slices.Equal(p.URLs(), p.want) {
 		p.t.Fatalf("publication relays = %v, want %v", p.URLs(), p.want)
 	}
-	if !slices.Equal(event.Tags.Find("relays"), nostr.Tag{"relays", p.want[0], p.want[1]}) {
+	if !slices.Equal(event.Tags.Find("relays"), append(nostr.Tag{"relays"}, p.relays...)) {
 		p.t.Fatalf("announcement tags = %v", event.Tags)
 	}
 	if !slices.Equal(event.Tags.Find("custom"), nostr.Tag{"custom", "preserved"}) {

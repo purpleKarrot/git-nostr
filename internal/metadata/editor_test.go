@@ -13,7 +13,7 @@ import (
 	"fiatjaf.com/nostr/nip34"
 )
 
-const emptyDocument = "name = \"\"\ndescription = \"\"\nweb = []\nclone = []\nhashtags = []\n"
+const emptyDocument = "name = \"\"\ndescription = \"\"\nweb = []\nclone = []\nrelays = []\nhashtags = []\n"
 
 func TestEditEmptyFields(t *testing.T) {
 	t.Setenv("GIT_EDITOR", `sh -c 'cp "$1" "$METADATA_CAPTURE"' editor`)
@@ -39,6 +39,7 @@ First line
 Second line"""
 web = []
 clone = ["https://example.org/repo", "git@example.org:repo"]
+relays = ["wss://retained.example", "wss://new.example"]
 hashtags = ["git", "nostr"]
 `), 0600); err != nil {
 		t.Fatal(err)
@@ -46,19 +47,24 @@ hashtags = ["git", "nostr"]
 
 	initial := nip34.Repository{
 		ID: "project", Name: "Old name", Web: []string{"https://old.example.org"},
-		Event: nostr.Event{Tags: nostr.Tags{{"d", "project"}, {"t", "old"}, {"u", "upstream"}}},
+		Relays: []string{"wss://old.example", "wss://retained.example"},
+		Event:  nostr.Event{Tags: nostr.Tags{{"d", "project"}, {"t", "old"}, {"u", "upstream"}}},
 	}
 	got, err := Edit(t.Context(), initial)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got.ID != initial.ID || got.Name != "New name" || got.Description != "First line\nSecond line" || len(got.Web) != 0 ||
-		!slices.Equal(got.Clone, []string{"https://example.org/repo", "git@example.org:repo"}) {
+		!slices.Equal(got.Clone, []string{"https://example.org/repo", "git@example.org:repo"}) ||
+		!slices.Equal(got.Relays, []string{"wss://retained.example", "wss://new.example"}) {
 		t.Fatalf("edited repository = %+v", got)
 	}
 	want := nostr.Tags{{"d", "project"}, {"u", "upstream"}, {"t", "git"}, {"t", "nostr"}}
 	if !slices.EqualFunc(got.Tags, want, slices.Equal) {
 		t.Fatalf("edited tags = %v, want %v", got.Tags, want)
+	}
+	if !slices.Equal(initial.Relays, []string{"wss://old.example", "wss://retained.example"}) {
+		t.Fatalf("input relays changed to %v", initial.Relays)
 	}
 	if !slices.Equal(initial.Tags[1], nostr.Tag{"t", "old"}) {
 		t.Fatalf("input tags changed to %v", initial.Tags)
@@ -66,8 +72,18 @@ hashtags = ["git", "nostr"]
 	t.Setenv("GIT_EDITOR", ":")
 	again, err := Edit(t.Context(), got)
 	if err != nil || again.Description != got.Description || !slices.Equal(again.Clone, got.Clone) ||
-		!slices.EqualFunc(again.Tags, got.Tags, slices.Equal) {
+		!slices.Equal(again.Relays, got.Relays) || !slices.EqualFunc(again.Tags, got.Tags, slices.Equal) {
 		t.Fatalf("unchanged metadata = %+v, %v", again, err)
+	}
+}
+
+func TestEditClearRelays(t *testing.T) {
+	t.Setenv("GIT_EDITOR", `sh -c 'printf "%s" "$METADATA_REPLACEMENT" > "$1"' editor`)
+	t.Setenv("METADATA_REPLACEMENT", emptyDocument)
+	initial := nip34.Repository{Relays: []string{"wss://old.example"}}
+	got, err := Edit(t.Context(), initial)
+	if err != nil || len(got.Relays) != 0 {
+		t.Fatalf("edited relays = %v, %v", got.Relays, err)
 	}
 }
 
@@ -80,6 +96,8 @@ func TestEditInvalidMetadata(t *testing.T) {
 		{"malformed", emptyDocument + "bad = [", "invalid repository metadata"},
 		{"unknown key", emptyDocument + "typo = []\n", `unknown field "typo"`},
 		{"missing key", strings.TrimSuffix(emptyDocument, "hashtags = []\n"), `missing field "hashtags"`},
+		{"missing relays", strings.Replace(emptyDocument, "relays = []\n", "", 1), `missing field "relays"`},
+		{"invalid relay", strings.Replace(emptyDocument, "relays = []", `relays = ["https://example.org"]`, 1), "invalid relay URL"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()

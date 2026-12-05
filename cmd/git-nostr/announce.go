@@ -5,7 +5,7 @@ package main
 import (
 	"errors"
 	"fmt"
-	"reflect"
+	"slices"
 
 	"github.com/spf13/cobra"
 
@@ -68,12 +68,6 @@ func announce(cmd *cobra.Command, _ []string, client relay.Client) error {
 		return err
 	}
 
-	draft.Relays = client.WithRelays(draft.Relays).URLs()
-
-	// maybe support a `--force` or `--always` option?
-	if reflect.DeepEqual(current, draft) {
-		return nil
-	}
-
-	return publish.Announcement(ctx, client, signer, draft)
+	publisher := client.WithRelays(slices.Concat(current.Relays, address.RelayHints()))
+	return publish.Announcement(ctx, publisher, signer, draft)
 }
