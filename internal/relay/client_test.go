@@ -19,6 +19,18 @@ import (
 	"github.com/coder/websocket"
 )
 
+func TestRelayDiagnostic(t *testing.T) {
+	var output strings.Builder
+	c := client{log: func(format string, args ...any) {
+		fmt.Fprintf(&output, format, args...)
+	}}
+	err := fmt.Errorf("opening websocket: %w", fmt.Errorf("handshake: %w", context.DeadlineExceeded))
+	c.report("connecting to", "wss://nos.lol", "ok.", err)
+	if got, want := output.String(), "connecting to nos.lol... context deadline exceeded.\n"; got != want {
+		t.Fatalf("diagnostic = %q, want %q", got, want)
+	}
+}
+
 // TestClient verifies relay selection, shared connections, and request deadlines.
 func TestClient(t *testing.T) {
 	pool := nostr.NewPool()

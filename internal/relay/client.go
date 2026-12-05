@@ -118,7 +118,7 @@ func (c *client) connect(ctx context.Context) ([]*nostr.Relay, error) {
 				c.failed[r.url] = r.err
 				c.RemoveRelay(r.url)
 			}
-			failures = append(failures, fmt.Errorf("connect to %s: %w", r.url, r.err))
+			failures = append(failures, fmt.Errorf("connect to %s: %w", r.url, rootCause(r.err)))
 		} else {
 			c.pool.Relays.Store(r.url, r.relay)
 			relays = append(relays, r.relay)
@@ -180,7 +180,7 @@ func (c *client) fetch(ctx context.Context, filter nostr.Filter, first bool) ([]
 		}
 		if r.err != nil {
 			c.report("querying", r.relay, "", r.err)
-			failures = append(failures, fmt.Errorf("query %s: %w", r.relay, r.err))
+			failures = append(failures, fmt.Errorf("query %s: %w", r.relay, rootCause(r.err)))
 		} else {
 			completed = true
 		}
@@ -265,7 +265,7 @@ func (c *client) Publish(ctx context.Context, signer nostr.Signer, event nostr.E
 		r := <-results
 		c.report("publishing to", r.url, "success.", r.err)
 		if r.err != nil {
-			failures = append(failures, fmt.Errorf("publish to %s: %w", r.url, r.err))
+			failures = append(failures, fmt.Errorf("publish to %s: %w", r.url, rootCause(r.err)))
 		} else {
 			accepted = append(accepted, r.url)
 		}
@@ -286,10 +286,18 @@ func (c *client) report(action, url, success string, err error) {
 	}
 	_, name, _ := strings.Cut(url, "://")
 	if err != nil {
-		c.log("%s %s... %v\n", action, name, err)
+		c.log("%s %s... %s.\n", action, name, strings.TrimSuffix(rootCause(err).Error(), "."))
 	} else {
 		c.log("%s %s... %s\n", action, name, success)
 	}
+}
+
+// rootCause removes redundant context from errors reported at the relay boundary.
+func rootCause(err error) error {
+	for cause := errors.Unwrap(err); cause != nil; cause = errors.Unwrap(err) {
+		err = cause
+	}
+	return err
 }
 
 func relayURLs(relays []string) []string {
