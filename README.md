@@ -318,3 +318,7 @@ The commands extend Git's repository, commit, branch, and patch operations.
 General Nostr collaboration functionality (comments, discussions, reviews,
 labels, workflow states, notifications, and permission administration) is
 outside the scope of these tools.
+
+## Donate
+
+Support Git Nostr Tools at `₿donate@git-nostr.dev`.
