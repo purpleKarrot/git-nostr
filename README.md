@@ -79,8 +79,8 @@ commands.
 
 ### Hosting setup
 
-Sign in to your hosting account and set your default host. Follow the prompts
-to authorize Git Nostr in your browser. For example:
+Sign in to a supported hosting provider and set it as your default. For
+example:
 
 ```sh
 git nostr login github
@@ -88,15 +88,10 @@ git config --global nostr.hosting github
 ```
 
 `git nostr create` and `git nostr fork` create public repositories under the
-signed-in account. Git pushes use your existing Git credentials, so make sure
-Git can push to your host over HTTPS.
+signed-in account. Set up push access with your provider before forking or
+pushing. If your provider uses SSH for pushes, add an SSH key to your account.
 
 Use `--hosting <host>` to select a host for one command.
-
-```sh
-git nostr create project --hosting github
-git nostr fork my-fork --hosting github
-```
 
 ### Creating a repository
 
@@ -104,9 +99,8 @@ git nostr fork my-fork --hosting github
 git nostr create project
 ```
 
-This creates a directory named `project`, initializes a Git repository,
-provisions a remote repository, publishes an announcement, and configures
-`origin`.
+This creates an empty local repository in `project` and an empty hosted
+repository. Make your first commit, then push it with `git push -u origin HEAD`.
 
 An optional second argument specifies the local directory:
 
@@ -130,7 +124,7 @@ git nostr create project ~/source/project -i
 ### Forking a repository
 
 ```sh
-git clone https://github.com/owner/project.git
+git clone https://git.example.org/owner/project.git
 cd project
 git nostr fork my-fork
 ```
@@ -139,9 +133,8 @@ Supply a repository ID when forking an ordinary Git repository. Its fetch URL
 must use HTTPS without embedded credentials, a query string, or a fragment.
 When forking a Nostr repository, you can omit the ID to use the source ID.
 
-This creates a standalone repository on the selected host and pushes the
-upstream default branch at its advertised tip. That branch becomes the fork’s
-default. Publish any other branches or tags with ordinary Git pushes.
+The new fork starts with the upstream's default branch. Push any other
+branches or tags with ordinary Git commands.
 
 The command announces the fork, sets `origin` to the fork's Nostr URL, and
 keeps the source URL as `upstream`.
@@ -173,7 +166,7 @@ After cloning on another machine, you can set a separate push URL for that
 checkout:
 
 ```sh
-git nostr set-push-url git@github.com:owner/project.git
+git nostr set-push-url git@git.example.org:owner/project.git
 ```
 
 This changes local Git configuration only. You still need the repository
@@ -202,8 +195,7 @@ git fetch origin
 git push origin feature
 ```
 
-The `origin` remote retains its Nostr URL even when Git objects are hosted on
-SSH, GitHub, or another Git server.
+The `origin` remote retains its Nostr URL when the underlying Git host changes.
 
 When cloning a fork, the helper reads the upstream relationship from the
 announcement and configures the `upstream` remote.

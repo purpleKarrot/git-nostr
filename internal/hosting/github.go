@@ -74,6 +74,10 @@ func (p githubBackend) cloneURL(id string) (string, error) {
 	return "https://github.com/" + p.owner + "/" + url.PathEscape(id) + ".git", nil
 }
 
+func (p githubBackend) pushURL(id string) string {
+	return "ssh://git@github.com/" + p.owner + "/" + url.PathEscape(id) + ".git"
+}
+
 func (p githubBackend) provision(ctx context.Context, id, _ string) error {
 	body, err := json.Marshal(struct {
 		Name    string `json:"name"`

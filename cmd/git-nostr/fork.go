@@ -154,9 +154,15 @@ func fork(cmd *cobra.Command, args []string, client relay.Client) error {
 
 	var branch string
 	if creating {
-		branch, err = seedFork(ctx, provider, name, repo.Clone[0], commandOutput(cmd))
+		pushURL := provider.PushURL(name)
+		branch, err = seedFork(ctx, provider, name, pushURL, commandOutput(cmd))
 		if err != nil {
 			return err
+		}
+		if fetchURL := repo.Clone[0]; fetchURL != pushURL {
+			if err := git.SetPushInsteadOf(ctx, []string{fetchURL}, pushURL); err != nil {
+				return fmt.Errorf("seeded hosted fork at %s but could not configure push: %w", fetchURL, err)
+			}
 		}
 	}
 

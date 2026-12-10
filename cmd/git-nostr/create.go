@@ -112,5 +112,12 @@ func create(cmd *cobra.Command, args []string, client relay.Client) error {
 		return fmt.Errorf("hosted repository %s was announced at %s; configure origin in %q: %w", gitURL, origin, directory, err)
 	}
 
+	if pushURL := provider.PushURL(id); pushURL != gitURL {
+		if err := os.Chdir(directory); err != nil {
+			return err
+		}
+		return git.SetPushInsteadOf(ctx, []string{gitURL}, pushURL)
+	}
+
 	return nil
 }

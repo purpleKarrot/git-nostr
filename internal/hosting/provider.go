@@ -22,6 +22,7 @@ type Provider struct {
 
 type backend interface {
 	cloneURL(id string) (string, error)
+	pushURL(id string) string
 	provision(ctx context.Context, id, initialBranch string) error
 }
 
@@ -39,6 +40,11 @@ func (p Provider) Repository(id string) (nip34.Repository, error) {
 		Clone:  []string{cloneURL},
 		Relays: p.client.URLs(),
 	}, nil
+}
+
+// PushURL returns the Git push endpoint for a validated repository name.
+func (p Provider) PushURL(id string) string {
+	return p.backend.pushURL(id)
 }
 
 // Provision creates a bare repository.
