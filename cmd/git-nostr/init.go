@@ -31,6 +31,7 @@ var initCmd = &cobra.Command{
 
 func init() {
 	initCmd.Flags().BoolP("interactive", "i", false, "edit repository metadata before publishing")
+	initCmd.Flags().String("from", "", "inherit metadata from an existing Nostr repository")
 	mainCmd.AddCommand(initCmd)
 }
 
@@ -41,6 +42,11 @@ func initRepository(cmd *cobra.Command, args []string, client relay.Client) erro
 
 	ctx := cmd.Context()
 	interactive, err := cmd.Flags().GetBool("interactive")
+	if err != nil {
+		return err
+	}
+
+	from, err := cmd.Flags().GetString("from")
 	if err != nil {
 		return err
 	}
@@ -101,6 +107,13 @@ func initRepository(cmd *cobra.Command, args []string, client relay.Client) erro
 		Clone:  clone,
 		Relays: client.URLs(),
 	}
+	if from != "" {
+		source, err := resolve.Announcement(ctx, from, client)
+		if err != nil {
+			return fmt.Errorf("resolve source announcement: %w", err)
+		}
+		repo = inheritMetadata(repo, source)
+	}
 	if interactive {
 		repo, err = metadata.Edit(ctx, repo)
 		if err != nil {
@@ -117,6 +130,16 @@ func initRepository(cmd *cobra.Command, args []string, client relay.Client) erro
 		return fmt.Errorf("repository announced at %s; update origin: %w", origin, err)
 	}
 	return nil
+}
+
+func inheritMetadata(repo, source nip34.Repository) nip34.Repository {
+	repo.Name = source.Name
+	repo.Description = source.Description
+	repo.Web = slices.Clone(source.Web)
+	for tag := range source.Tags.FindAll("t") {
+		repo.Tags = append(repo.Tags, slices.Clone(tag))
+	}
+	return repo
 }
 
 func cloneURLs(fetch []string) ([]string, error) {
