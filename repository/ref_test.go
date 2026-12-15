@@ -26,7 +26,7 @@ func TestRefsResolveOwnerState(t *testing.T) {
 	}
 	apply := func(event nostr.Event) {
 		t.Helper()
-		if err := repo.Apply(event); err != nil {
+		if _, err := repo.Apply(event); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -57,7 +57,7 @@ func TestRefsResolveOwnerState(t *testing.T) {
 	replaced := map[string]repository.Ref{"refs/heads/main": {Commit: next, EventID: newer.ID}}
 	check(replaced)
 
-	if err := repo.Apply(state(owner, 4, 40, nostr.Tag{"refs/heads/main", "invalid"})); err == nil {
+	if _, err := repo.Apply(state(owner, 4, 40, nostr.Tag{"refs/heads/main", "invalid"})); err == nil {
 		t.Fatal("accepted a malformed branch assertion")
 	}
 	check(replaced)

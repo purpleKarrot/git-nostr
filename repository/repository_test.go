@@ -32,7 +32,7 @@ func TestApplySeparatesUnrelatedEventsFromMalformedLinks(t *testing.T) {
 		{"duplicate targets", nostr.KindGitPullRequest, nostr.Tags{{"a", address.AsTagReference()}, {"a", other.AsTagReference()}}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := repo.Apply(nostr.Event{Kind: tc.kind, PubKey: owner, Tags: tc.tags})
+			_, err := repo.Apply(nostr.Event{Kind: tc.kind, PubKey: owner, Tags: tc.tags})
 			if (err != nil) != tc.fail {
 				t.Fatalf("Apply() = %v, want error = %v", err, tc.fail)
 			}

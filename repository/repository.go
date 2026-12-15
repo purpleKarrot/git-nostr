@@ -36,21 +36,25 @@ func New(owner nostr.PubKey, id string) *Repository {
 // Events can arrive out of order, including updates and statuses that precede
 // the original pull request. Apply ignores unrelated events and returns an
 // error for malformed repository links.
-func (r *Repository) Apply(event nostr.Event) error {
+//
+// If Apply returns false without an error, the caller may
+// discard the event without losing information relevant
+// to the repository.
+func (r *Repository) Apply(event nostr.Event) (bool, error) {
 	switch event.Kind {
 	case nostr.KindRepositoryAnnouncement, nostr.KindRepositoryState:
 		if event.PubKey != r.owner {
-			return nil
+			return true, nil
 		}
 		identifier := singleTag(event.Tags, "d")
 		if len(identifier) < 2 || identifier[1] == "" {
-			return errors.New("event must have exactly one nonempty repository identifier")
+			return false, errors.New("event must have exactly one nonempty repository identifier")
 		}
 		if identifier[1] != r.id {
-			return nil
+			return true, nil
 		}
 		if event.Kind == nostr.KindRepositoryState {
-			return r.applyRefState(event)
+			return true, r.applyRefState(event)
 		}
 		if r.announcement == nil || nostr.IsOlder(*r.announcement, event) {
 			event.Tags = event.Tags.CloneDeep()
@@ -59,19 +63,19 @@ func (r *Repository) Apply(event nostr.Event) error {
 	case nostr.KindGitPullRequest, nostr.KindGitPullRequestUpdate:
 		address, err := PullRequestTarget(event)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if address.PublicKey != r.owner || address.Identifier != r.id {
-			return nil
+			return true, nil
 		}
 		if event.Kind == nostr.KindGitPullRequest {
 			event.Tags = event.Tags.CloneDeep()
 			r.request(event.ID).root = &event
-			return nil
+			return true, nil
 		}
 		root, err := PullRequestUpdateRoot(event)
 		if err != nil {
-			return err
+			return false, err
 		}
 		event.Tags = event.Tags.CloneDeep()
 		r.request(root.ID).updates[event.ID] = event
@@ -86,7 +90,7 @@ func (r *Repository) Apply(event nostr.Event) error {
 			}
 		}
 	}
-	return nil
+	return true, nil
 }
 
 // Announcement returns a detached copy of the effective announcement, if known.

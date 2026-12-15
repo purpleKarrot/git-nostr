@@ -32,7 +32,7 @@ func TestPullRequestsIgnoreNonstandardGrants(t *testing.T) {
 		if !event.CheckID() || !event.VerifySignature() {
 			t.Fatal("invalid signed fixture")
 		}
-		if err := repo.Apply(event); err != nil {
+		if _, err := repo.Apply(event); err != nil {
 			t.Fatal(err)
 		}
 	}

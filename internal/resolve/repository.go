@@ -42,7 +42,7 @@ func fetchAndApply(ctx context.Context, state *repository.Repository, client rel
 		return err
 	}
 	for _, event := range events {
-		_ = state.Apply(event)
+		_, _ = state.Apply(event)
 	}
 	return nil
 }

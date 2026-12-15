@@ -57,7 +57,7 @@ func AnnouncementAtAddress(ctx context.Context, address nostr.EntityPointer, cli
 
 func parseAnnouncement(event nostr.Event) (nip34.Repository, error) {
 	state := repository.New(event.PubKey, event.Tags.GetD())
-	if err := state.Apply(event); err != nil {
+	if _, err := state.Apply(event); err != nil {
 		return nip34.Repository{}, err
 	}
 	announcement, _ := state.Announcement()

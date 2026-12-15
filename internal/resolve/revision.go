@@ -47,7 +47,7 @@ func pullRequestTip(ctx context.Context, linked nostr.Event, client relay.Client
 		return repository.PullRequest{}, err
 	}
 	if exact {
-		if err := pr.state.Apply(linked); err != nil {
+		if _, err := pr.state.Apply(linked); err != nil {
 			return repository.PullRequest{}, err
 		}
 	} else if err := pr.fetchRevisions(ctx, client.WithRelays(pr.Address.Relays)); err != nil {
