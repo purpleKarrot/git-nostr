@@ -44,7 +44,8 @@ func pullRequestEvent(target nip34.Repository, branch, commit, subject, source s
 		tags = append(tags, nostr.Tag{"r", target.EarliestUniqueCommitID})
 	}
 	return nostr.Event{
-		Kind: nostr.KindGitPullRequest,
-		Tags: tags,
+		Kind:      nostr.KindGitPullRequest,
+		CreatedAt: nostr.Now(),
+		Tags:      tags,
 	}
 }
