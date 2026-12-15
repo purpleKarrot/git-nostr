@@ -24,10 +24,11 @@ type document struct {
 	Web         []string `toml:"web"`
 	Clone       []string `toml:"clone"`
 	Relays      []string `toml:"relays"`
+	Upstream    string   `toml:"upstream"`
 	Hashtags    []string `toml:"hashtags"`
 }
 
-const editorInstructions = `# Keep all six keys. Use "" to clear text and [] to clear a list.
+const editorInstructions = `# Keep all seven keys. Use "" to clear text and [] to clear a list.
 # Put clone URLs in the order you want Git to try them.
 # List the relays you will monitor for patches and issues.
 # Keep push-only URLs in local Git config. After cloning, set one with:
@@ -83,6 +84,9 @@ func initDocument(repo nip34.Repository) document {
 		Relays:      append([]string{}, repo.Relays...),
 		Hashtags:    []string{},
 	}
+	if tag := repo.Tags.Find("u"); len(tag) >= 2 {
+		doc.Upstream = tag[1]
+	}
 	for tag := range repo.Tags.FindAll("t") {
 		if len(tag) >= 2 {
 			doc.Hashtags = append(doc.Hashtags, tag[1])
@@ -100,7 +104,7 @@ func readDocument(path string) (document, error) {
 	if unknown := meta.Undecoded(); len(unknown) != 0 {
 		return document{}, fmt.Errorf("unknown field %q", unknown[0])
 	}
-	for _, key := range []string{"name", "description", "web", "clone", "relays", "hashtags"} {
+	for _, key := range []string{"name", "description", "web", "clone", "relays", "upstream", "hashtags"} {
 		if !meta.IsDefined(key) {
 			return document{}, fmt.Errorf("missing field %q", key)
 		}
@@ -123,6 +127,14 @@ func applyDocument(repo nip34.Repository, before, after document) nip34.Reposito
 	}
 	if !slices.Equal(before.Relays, after.Relays) {
 		repo.Relays = after.Relays
+	}
+	if before.Upstream != after.Upstream {
+		repo.Tags = slices.DeleteFunc(slices.Clone(repo.Tags), func(tag nostr.Tag) bool {
+			return len(tag) > 0 && tag[0] == "u"
+		})
+		if after.Upstream != "" {
+			repo.Tags = append(repo.Tags, nostr.Tag{"u", after.Upstream})
+		}
 	}
 	if !slices.Equal(before.Hashtags, after.Hashtags) {
 		repo.Tags = slices.DeleteFunc(slices.Clone(repo.Tags), func(tag nostr.Tag) bool {

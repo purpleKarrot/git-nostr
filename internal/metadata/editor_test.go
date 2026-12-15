@@ -13,7 +13,7 @@ import (
 	"fiatjaf.com/nostr/nip34"
 )
 
-const emptyDocument = "name = \"\"\ndescription = \"\"\nweb = []\nclone = []\nrelays = []\nhashtags = []\n"
+const emptyDocument = "name = \"\"\ndescription = \"\"\nweb = []\nclone = []\nrelays = []\nupstream = \"\"\nhashtags = []\n"
 
 func TestEditEmptyFields(t *testing.T) {
 	t.Setenv("GIT_EDITOR", `sh -c 'cp "$1" "$METADATA_CAPTURE"' editor`)
@@ -40,6 +40,7 @@ Second line"""
 web = []
 clone = ["https://example.org/repo", "git@example.org:repo"]
 relays = ["wss://retained.example", "wss://new.example"]
+upstream = "upstream"
 hashtags = ["git", "nostr"]
 `), 0600); err != nil {
 		t.Fatal(err)
@@ -95,7 +96,7 @@ func TestEditInvalidMetadata(t *testing.T) {
 	}{
 		{"malformed", emptyDocument + "bad = [", "invalid repository metadata"},
 		{"unknown key", emptyDocument + "typo = []\n", `unknown field "typo"`},
-		{"missing key", strings.TrimSuffix(emptyDocument, "hashtags = []\n"), `missing field "hashtags"`},
+		{"missing key", strings.Replace(emptyDocument, "hashtags = []\n", "", 1), `missing field "hashtags"`},
 		{"missing relays", strings.Replace(emptyDocument, "relays = []\n", "", 1), `missing field "relays"`},
 		{"invalid relay", strings.Replace(emptyDocument, "relays = []", `relays = ["https://example.org"]`, 1), "invalid relay URL"},
 	} {
@@ -125,5 +126,37 @@ func TestEditEditorFailure(t *testing.T) {
 	t.Setenv("GIT_EDITOR", "false")
 	if _, err := Edit(t.Context(), nip34.Repository{}); err == nil || !strings.Contains(err.Error(), "run Git editor") {
 		t.Fatalf("Edit returned %v, want editor failure", err)
+	}
+}
+
+func TestEditUpstream(t *testing.T) {
+	initial := nip34.Repository{Event: nostr.Event{Tags: nostr.Tags{{"u", "https://old.example/repo", "wss://relay.example"}, {"custom", "value"}}}}
+	t.Setenv("GIT_EDITOR", ":")
+	got, err := Edit(t.Context(), initial)
+	if err != nil || !slices.EqualFunc(got.Tags, initial.Tags, slices.Equal) {
+		t.Fatalf("unchanged upstream = %v, %v", got.Tags, err)
+	}
+	t.Setenv("GIT_EDITOR", `sh -c 'printf "%s" "$METADATA_REPLACEMENT" > "$1"' editor`)
+	for _, value := range []string{"https://new.example/repo", ""} {
+		t.Setenv("METADATA_REPLACEMENT", strings.Replace(emptyDocument, `upstream = ""`, `upstream = "`+value+`"`, 1))
+		got, err := Edit(t.Context(), initial)
+		want := nostr.Tags{{"custom", "value"}}
+		if value != "" {
+			want = append(want, nostr.Tag{"u", value})
+		}
+		if err != nil || !slices.EqualFunc(got.Tags, want, slices.Equal) {
+			t.Fatalf("edited upstream = %v, %v; want %v", got.Tags, err, want)
+		}
+	}
+}
+
+func TestEditUpstreamVerbatim(t *testing.T) {
+	const target = "nostr://npub1purple8xs539qf6w60tcvav3dqmxc6suhhquctdm944qa9zvmv4s9majf8/relay.example/git-nostr"
+	t.Setenv("GIT_EDITOR", `sh -c 'printf "%s" "$METADATA_REPLACEMENT" > "$1"' editor`)
+	t.Setenv("METADATA_REPLACEMENT", strings.Replace(emptyDocument, `upstream = ""`, `upstream = "`+target+`"`, 1))
+	got, err := Edit(t.Context(), nip34.Repository{})
+	want := nostr.Tag{"u", target}
+	if err != nil || !slices.Equal(got.Tags.Find("u"), want) {
+		t.Fatalf("upstream = %v, %v; want %v", got.Tags, err, want)
 	}
 }
