@@ -7,29 +7,30 @@ import (
 	"errors"
 	"fmt"
 
-	"git-nostr.dev/internal/git"
+	"chorse.dev/walter"
+	"fiatjaf.com/nostr"
+	"github.com/spf13/cobra"
+
 	"git-nostr.dev/internal/publish"
 	"git-nostr.dev/internal/relay"
 	"git-nostr.dev/internal/resolve"
+	"git-nostr.dev/internal/settings"
 	"git-nostr.dev/internal/signing"
 	"git-nostr.dev/repository"
-
-	"fiatjaf.com/nostr"
-	"github.com/spf13/cobra"
 )
 
 var prUpdateCmd = &cobra.Command{
 	Use:   "update",
 	Short: "Publish the current branch to its associated pull requests",
 	Args:  cobra.NoArgs,
-	RunE:  withClient(prUpdate),
+	RunE:  withUntrustedTransport(prUpdate),
 }
 
 func init() {
 	prUpdateCmd.Flags().Bool("force", false, "allow a non-fast-forward PR update")
 }
 
-func prUpdate(cmd *cobra.Command, _ []string, client relay.Client) error {
+func prUpdate(cmd *cobra.Command, _ []string, gitRepo *walter.Repository, client relay.Client) error {
 	force, err := cmd.Flags().GetBool("force")
 	if err != nil {
 		return err
@@ -37,18 +38,18 @@ func prUpdate(cmd *cobra.Command, _ []string, client relay.Client) error {
 	ctx := cmd.Context()
 	out := cmd.OutOrStdout()
 
-	branch, commit, _, err := git.CurrentBranchTip(ctx)
+	branch, commit, _, err := gitRepo.CurrentBranchTip(ctx)
 	if err != nil {
 		return err
 	}
-	associations, err := git.PullRequestAssociations(ctx, branch)
+	associations, err := settings.PullRequestAssociations(ctx, gitRepo, branch)
 	if err != nil {
 		return err
 	}
 	if len(associations) == 0 {
 		return fmt.Errorf("branch %s has no PR association", branch)
 	}
-	source, err := pullRequestSource(ctx, branch, commit, client)
+	source, err := pullRequestSource(ctx, gitRepo, branch, commit, client)
 	if err != nil {
 		return err
 	}
@@ -75,7 +76,7 @@ func prUpdate(cmd *cobra.Command, _ []string, client relay.Client) error {
 			var pr repository.PullRequest
 			pr, err = target.CheckUpdate(ctx, pubkey, client)
 			if err == nil {
-				needsUpdate, err = checkUpdateTip(ctx, pr.Revision, commit, force, commandOutput(cmd))
+				needsUpdate, err = checkUpdateTip(ctx, gitRepo, pr.Revision, commit, force, commandOutput(cmd))
 			}
 			if err == nil && needsUpdate {
 				err = publish.Revision(ctx, signer, pr, target.Address, target.Repository, commit, source, client)
@@ -93,7 +94,7 @@ func prUpdate(cmd *cobra.Command, _ []string, client relay.Client) error {
 	return errors.Join(failures...)
 }
 
-func checkUpdateTip(ctx context.Context, tip repository.Revision, commit string, force bool, options git.OutputOptions) (bool, error) {
+func checkUpdateTip(ctx context.Context, gitRepo *walter.Repository, tip repository.Revision, commit string, force bool, options walter.OutputOptions) (bool, error) {
 	if tip.Commit == "" {
 		return false, errors.New("PR tip must have a commit ID and clone URLs")
 	}
@@ -103,16 +104,10 @@ func checkUpdateTip(ctx context.Context, tip repository.Revision, commit string,
 	if force {
 		return true, nil
 	}
-	hasCommit, err := git.HasCommit(ctx, tip.Commit)
-	if err != nil {
-		return false, err
+	if err := gitRepo.FetchCommit(ctx, tip.Commit, tip.CloneURLs, options); err != nil {
+		return false, fmt.Errorf("fetch current PR tip for ancestry check: %w", err)
 	}
-	if !hasCommit {
-		if err := git.FetchPullRequestTip(ctx, tip.Commit, tip.CloneURLs, options); err != nil {
-			return false, fmt.Errorf("fetch current PR tip for ancestry check: %w", err)
-		}
-	}
-	ancestor, err := git.IsAncestor(ctx, tip.Commit, commit)
+	ancestor, err := gitRepo.IsAncestor(ctx, tip.Commit, commit)
 	if err != nil {
 		return false, err
 	}

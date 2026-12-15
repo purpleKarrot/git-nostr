@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"os"
 
+	"chorse.dev/walter"
 	"fiatjaf.com/nostr"
 	"github.com/spf13/cobra"
 
-	"git-nostr.dev/internal/git"
 	"git-nostr.dev/internal/hosting"
 	"git-nostr.dev/internal/metadata"
 	"git-nostr.dev/internal/publish"
@@ -32,7 +32,7 @@ func init() {
 	mainCmd.AddCommand(createCmd)
 }
 
-func create(cmd *cobra.Command, args []string, client relay.Client) error {
+func create(cmd *cobra.Command, args []string, gitRepo *walter.Repository, client relay.Client) error {
 	if len(client.URLs()) == 0 {
 		return errors.New("configure at least one relay with nostr.relay")
 	}
@@ -64,7 +64,7 @@ func create(cmd *cobra.Command, args []string, client relay.Client) error {
 		return err
 	}
 
-	provider, err := hosting.Resolve(ctx, override, signer, client)
+	provider, err := hosting.Resolve(ctx, gitRepo, override, signer, client)
 	if err != nil {
 		return err
 	}
@@ -81,7 +81,7 @@ func create(cmd *cobra.Command, args []string, client relay.Client) error {
 
 	gitURL := repo.Clone[0]
 	if interactive {
-		repo, err = metadata.Edit(ctx, repo)
+		repo, err = editMetadata(cmd, gitRepo, repo)
 		if err != nil {
 			return err
 		}
@@ -91,7 +91,10 @@ func create(cmd *cobra.Command, args []string, client relay.Client) error {
 		return fmt.Errorf("create local directory: %w", err)
 	}
 
-	if err := git.Init(ctx, directory); err != nil {
+	options := gitOptions(cmd)
+	options.Stdout = nil
+	created, err := walter.Init(ctx, directory, options)
+	if err != nil {
 		return fmt.Errorf("initialize Git in %q: %w", directory, err)
 	}
 
@@ -108,15 +111,12 @@ func create(cmd *cobra.Command, args []string, client relay.Client) error {
 		PublicKey:  owner,
 		Identifier: id,
 	})
-	if err := git.AddRemote(ctx, directory, "origin", origin); err != nil {
+	if err := created.AddRemote(ctx, "origin", origin); err != nil {
 		return fmt.Errorf("hosted repository %s was announced at %s; configure origin in %q: %w", gitURL, origin, directory, err)
 	}
 
 	if pushURL := provider.PushURL(id); pushURL != gitURL {
-		if err := os.Chdir(directory); err != nil {
-			return err
-		}
-		return git.SetPushInsteadOf(ctx, []string{gitURL}, pushURL)
+		return created.SetPushInsteadOf(ctx, []string{gitURL}, pushURL)
 	}
 
 	return nil

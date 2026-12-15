@@ -12,8 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"git-nostr.dev/internal/git"
-
+	"chorse.dev/walter"
 	"fiatjaf.com/nostr"
 	"fiatjaf.com/nostr/keyer"
 	"fiatjaf.com/nostr/nip19"
@@ -56,7 +55,7 @@ func Load(ctx context.Context) (nostr.Signer, error) {
 		return keyer.NewPlainKeySigner(secret), nil
 	}
 
-	saved, err := git.LookupCredential(ctx, signerCredentialURL, signerCredentialUsername)
+	saved, err := walter.LookupCredential(ctx, signerCredentialURL, signerCredentialUsername)
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +110,7 @@ func promptSigner(ctx context.Context) (nostr.Signer, error) {
 	if err != nil {
 		return nil, err
 	}
-	saveErr := git.SaveCredential(ctx, signerCredentialURL, signerCredentialUsername, stored)
+	saveErr := walter.SaveCredential(ctx, signerCredentialURL, signerCredentialUsername, stored)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

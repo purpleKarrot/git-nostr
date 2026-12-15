@@ -7,10 +7,9 @@ import (
 	"fmt"
 	"slices"
 
+	"chorse.dev/walter"
 	"github.com/spf13/cobra"
 
-	"git-nostr.dev/internal/git"
-	"git-nostr.dev/internal/metadata"
 	"git-nostr.dev/internal/publish"
 	"git-nostr.dev/internal/relay"
 	"git-nostr.dev/internal/resolve"
@@ -29,10 +28,10 @@ func init() {
 	mainCmd.AddCommand(announceCmd)
 }
 
-func announce(cmd *cobra.Command, _ []string, client relay.Client) error {
+func announce(cmd *cobra.Command, _ []string, gitRepo *walter.Repository, client relay.Client) error {
 	ctx := cmd.Context()
 
-	origin, err := git.RemoteURL(ctx, "", "origin")
+	origin, err := gitRepo.RemoteURL(ctx, "origin")
 	if err != nil {
 		return fmt.Errorf("read origin: %w", err)
 	}
@@ -63,7 +62,7 @@ func announce(cmd *cobra.Command, _ []string, client relay.Client) error {
 		return errors.New("only the repository announcement author can update its metadata")
 	}
 
-	draft, err := metadata.Edit(ctx, current)
+	draft, err := editMetadata(cmd, gitRepo, current)
 	if err != nil {
 		return err
 	}

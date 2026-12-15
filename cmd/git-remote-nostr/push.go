@@ -9,13 +9,14 @@ import (
 	"os"
 	"strings"
 
-	"git-nostr.dev/internal/git"
+	"chorse.dev/walter"
+	"fiatjaf.com/nostr"
+
 	"git-nostr.dev/internal/publish"
 	"git-nostr.dev/internal/resolve"
+	"git-nostr.dev/internal/settings"
 	"git-nostr.dev/internal/signing"
 	"git-nostr.dev/repository"
-
-	"fiatjaf.com/nostr"
 )
 
 func pushRefs(ctx context.Context, t *transport, refspecs []string) error {
@@ -33,7 +34,7 @@ func pushRefs(ctx context.Context, t *transport, refspecs []string) error {
 	if t.endpoint == "" {
 		panic("push requested before endpoint selection")
 	}
-	options := git.PushOptions{Output: t.output, DryRun: t.dryRun, Atomic: t.atomic}
+	options := walter.PushOptions{Output: t.output, DryRun: t.dryRun, Atomic: t.atomic, SkipHooks: true}
 	preparedRefspecs := make([]string, 0, len(refspecs))
 	revisions := make(map[string]pushedRevision)
 	for i, spec := range refspecs {
@@ -45,7 +46,7 @@ func pushRefs(ctx context.Context, t *transport, refspecs []string) error {
 		}
 		if !t.dryRun {
 			var revision pushedRevision
-			spec, revision = prepareRevision(ctx, spec)
+			spec, revision = prepareRevision(ctx, t.repo, spec)
 			if len(revision.pointers) != 0 {
 				revisions[ref] = revision
 			}
@@ -57,7 +58,7 @@ func pushRefs(ctx context.Context, t *transport, refspecs []string) error {
 			return err
 		}
 	}
-	out, pushErr := git.PushNetworkRefs(ctx, t.endpoint, preparedRefspecs, options)
+	out, pushErr := t.repo.PushRefs(ctx, t.endpoint, preparedRefspecs, options)
 	statuses := pushStatuses(out)
 	changed := false
 	for _, ref := range destinations {
@@ -74,7 +75,7 @@ func pushRefs(ctx context.Context, t *transport, refspecs []string) error {
 		fmt.Fprintln(os.Stderr, pushErr)
 	}
 	if changed && !t.dryRun {
-		refs, err := git.RemoteRefs(ctx, t.endpoint)
+		refs, err := t.repo.RemoteRefs(ctx, t.endpoint)
 		if err != nil {
 			err = fmt.Errorf("read hosted refs: %w", err)
 		} else {
@@ -170,21 +171,21 @@ type pushedRevision struct {
 	pointers []string
 }
 
-func prepareRevision(ctx context.Context, spec string) (string, pushedRevision) {
+func prepareRevision(ctx context.Context, repo *walter.Repository, spec string) (string, pushedRevision) {
 	source, force := strings.CutPrefix(spec, "+")
 	ref, destination, _ := strings.Cut(source, ":")
 	branch, ok := strings.CutPrefix(ref, "refs/heads/")
 	if !ok || !strings.HasPrefix(destination, "refs/heads/") {
 		return spec, pushedRevision{}
 	}
-	pointers, err := git.PullRequestAssociations(ctx, branch)
+	pointers, err := settings.PullRequestAssociations(ctx, repo, branch)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "read PR associations for %s: %v\n", branch, err)
 	}
 	if len(pointers) == 0 {
 		return spec, pushedRevision{}
 	}
-	commit, err := git.ResolveCommit(ctx, ref)
+	commit, err := repo.ResolveCommit(ctx, ref)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "resolve associated branch %s: %v\n", branch, err)
 		return spec, pushedRevision{}

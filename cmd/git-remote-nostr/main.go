@@ -8,14 +8,16 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"strings"
 
-	"git-nostr.dev/internal/git"
+	"chorse.dev/walter"
+	"fiatjaf.com/nostr"
+	"golang.org/x/term"
+
 	"git-nostr.dev/internal/relay"
 	"git-nostr.dev/internal/resolve"
 	"git-nostr.dev/internal/settings"
-
-	"fiatjaf.com/nostr"
 )
 
 func main() {
@@ -30,17 +32,22 @@ func main() {
 }
 
 func run(ctx context.Context, repositoryURL string, input io.Reader, output io.Writer) error {
-	relays, err := settings.Relays(ctx)
+	repo, err := helperRepository(ctx)
+	if err != nil {
+		return err
+	}
+	relays, err := settings.Relays(ctx, repo)
 	if err != nil {
 		return err
 	}
 	pool := nostr.NewPool()
 	defer pool.Close("command finished")
 	t := transport{
+		repo:   repo,
 		url:    repositoryURL,
 		out:    output,
 		leases: make(map[string]string),
-		output: git.DefaultOutputOptions(),
+		output: walter.OutputOptions{Verbosity: 1, Progress: term.IsTerminal(int(os.Stderr.Fd()))},
 	}
 	t.client = relay.NewClient(pool, relays, func(format string, args ...any) {
 		if t.output.Verbosity > 0 {
@@ -51,7 +58,40 @@ func run(ctx context.Context, repositoryURL string, input io.Reader, output io.W
 	return serve(ctx, &t, bufio.NewScanner(input))
 }
 
+func helperRepository(ctx context.Context) (*walter.Repository, error) {
+	var dir string
+	if os.Getenv("GIT_DIR") != "" {
+		// Git supplies its per-worktree Git directory to remote helpers.
+		// Resolve it before Walter drops repository-local environment variables.
+		cmd := exec.CommandContext(ctx, "git", "rev-parse", "--absolute-git-dir")
+		cmd.Stderr = os.Stderr
+		out, err := cmd.Output()
+		if err != nil {
+			return nil, fmt.Errorf("resolve helper Git directory: %w", err)
+		}
+		dir = strings.TrimSuffix(string(out), "\n")
+
+		// Keep Git's working directory when it already selects this repository.
+		// Local URL rewrites can use paths relative to that directory.
+		out, err = exec.CommandContext(ctx, "git", "rev-parse", "--resolve-git-dir", ".git").Output()
+		if err == nil {
+			local, localErr := os.Stat(strings.TrimSuffix(string(out), "\n"))
+			explicit, explicitErr := os.Stat(dir)
+			if localErr == nil && explicitErr == nil && os.SameFile(local, explicit) {
+				dir = ""
+			}
+		}
+	}
+	return walter.At(dir, walter.Options{
+		Stderr:             os.Stderr,
+		Interactive:        true,
+		UntrustedTransport: true,
+		DeniedProtocols:    []string{"nostr"},
+	})
+}
+
 type transport struct {
+	repo         *walter.Repository
 	url          string
 	out          io.Writer
 	client       relay.Client
@@ -62,7 +102,7 @@ type transport struct {
 	dryRun       bool
 	atomic       bool
 	leases       map[string]string
-	output       git.OutputOptions
+	output       walter.OutputOptions
 	batchCommand string
 	batch        []string
 }

@@ -10,16 +10,17 @@ import (
 	"slices"
 	"strings"
 
+	"chorse.dev/walter"
 	"fiatjaf.com/nostr"
 	"fiatjaf.com/nostr/nip34"
 	"github.com/spf13/cobra"
 
-	"git-nostr.dev/internal/git"
 	"git-nostr.dev/internal/metadata"
 	"git-nostr.dev/internal/publish"
 	"git-nostr.dev/internal/relay"
 	"git-nostr.dev/internal/resolve"
 	"git-nostr.dev/internal/signing"
+	"git-nostr.dev/repository"
 )
 
 var initCmd = &cobra.Command{
@@ -35,7 +36,7 @@ func init() {
 	mainCmd.AddCommand(initCmd)
 }
 
-func initRepository(cmd *cobra.Command, args []string, client relay.Client) error {
+func initRepository(cmd *cobra.Command, args []string, gitRepo *walter.Repository, client relay.Client) error {
 	if len(client.URLs()) == 0 {
 		return errors.New("configure at least one relay with nostr.relay")
 	}
@@ -56,7 +57,7 @@ func initRepository(cmd *cobra.Command, args []string, client relay.Client) erro
 		return err
 	}
 
-	fetch, err := git.RemoteURLs(ctx, "origin", false)
+	fetch, err := gitRepo.RemoteURLs(ctx, "origin", false)
 	if err != nil {
 		return fmt.Errorf("read origin fetch URLs: %w", err)
 	}
@@ -66,17 +67,17 @@ func initRepository(cmd *cobra.Command, args []string, client relay.Client) erro
 		return err
 	}
 
-	push, err := git.RemoteURLs(ctx, "origin", true)
+	push, err := gitRepo.RemoteURLs(ctx, "origin", true)
 	if err != nil {
 		return fmt.Errorf("read origin push URLs: %w", err)
 	}
 
-	pushURLs, err := git.ConfigGetAll(ctx, "remote.origin.pushurl")
+	pushURLs, err := gitRepo.ConfigGetAll(ctx, "remote.origin.pushurl")
 	if err != nil {
 		return err
 	}
 	preservePush := len(pushURLs) != 0 || push[0] != fetch[0]
-	if preservePush && git.IsNostrURL(push[0]) {
+	if preservePush && repository.IsNostrURL(push[0]) {
 		return errors.New("origin's push URL cannot invoke the Nostr remote helper")
 	}
 
@@ -115,7 +116,7 @@ func initRepository(cmd *cobra.Command, args []string, client relay.Client) erro
 		repo = inheritMetadata(repo, source)
 	}
 	if interactive {
-		repo, err = metadata.Edit(ctx, repo)
+		repo, err = editMetadata(cmd, gitRepo, repo)
 		if err != nil {
 			return err
 		}
@@ -126,7 +127,7 @@ func initRepository(cmd *cobra.Command, args []string, client relay.Client) erro
 	}
 
 	origin := resolve.RepositoryURL(address)
-	if err := switchOrigin(ctx, origin, repo.Clone, push[0], preservePush); err != nil {
+	if err := switchOrigin(ctx, gitRepo, origin, repo.Clone, push[0], preservePush); err != nil {
 		return fmt.Errorf("repository announced at %s; update origin: %w", origin, err)
 	}
 	return nil
@@ -163,14 +164,14 @@ func validateFetchURL(endpoint string) error {
 	return nil
 }
 
-func switchOrigin(ctx context.Context, origin string, fetch []string, push string, preservePush bool) error {
+func switchOrigin(ctx context.Context, gitRepo *walter.Repository, origin string, fetch []string, push string, preservePush bool) error {
 	if preservePush {
-		if err := git.SetPushInsteadOf(ctx, fetch, push); err != nil {
+		if err := gitRepo.SetPushInsteadOf(ctx, fetch, push); err != nil {
 			return err
 		}
-		if err := git.ConfigUnsetAll(ctx, "remote.origin.pushurl"); err != nil {
+		if err := gitRepo.ConfigUnsetAll(ctx, "remote.origin.pushurl"); err != nil {
 			return err
 		}
 	}
-	return git.ConfigReplaceAll(ctx, "remote.origin.url", origin)
+	return gitRepo.ConfigReplaceAll(ctx, "remote.origin.url", origin)
 }

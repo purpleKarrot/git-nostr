@@ -8,13 +8,14 @@ import (
 	"errors"
 	"fmt"
 
-	"git-nostr.dev/internal/git"
+	"chorse.dev/walter"
+
 	"git-nostr.dev/internal/relay"
 )
 
 // Relays reads repeatable nostr.relay entries from Git configuration.
-func Relays(ctx context.Context) ([]string, error) {
-	relays, err := git.ConfigGetAll(ctx, "nostr.relay")
+func Relays(ctx context.Context, repo *walter.Repository) ([]string, error) {
+	relays, err := repo.ConfigGetAll(ctx, "nostr.relay")
 	if err != nil {
 		return nil, fmt.Errorf("read Git setting nostr.relay: %w", err)
 	}

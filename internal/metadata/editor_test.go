@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"chorse.dev/walter"
 	"fiatjaf.com/nostr"
 	"fiatjaf.com/nostr/nip34"
 )
@@ -19,7 +20,7 @@ func TestEditEmptyFields(t *testing.T) {
 	t.Setenv("GIT_EDITOR", `sh -c 'cp "$1" "$METADATA_CAPTURE"' editor`)
 	capture := filepath.Join(t.TempDir(), "initial.toml")
 	t.Setenv("METADATA_CAPTURE", capture)
-	if _, err := Edit(t.Context(), nip34.Repository{}); err != nil {
+	if _, err := edit(t, nip34.Repository{}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(capture)
@@ -51,7 +52,7 @@ hashtags = ["git", "nostr"]
 		Relays: []string{"wss://old.example", "wss://retained.example"},
 		Event:  nostr.Event{Tags: nostr.Tags{{"d", "project"}, {"t", "old"}, {"u", "upstream"}}},
 	}
-	got, err := Edit(t.Context(), initial)
+	got, err := edit(t, initial)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +72,7 @@ hashtags = ["git", "nostr"]
 		t.Fatalf("input tags changed to %v", initial.Tags)
 	}
 	t.Setenv("GIT_EDITOR", ":")
-	again, err := Edit(t.Context(), got)
+	again, err := edit(t, got)
 	if err != nil || again.Description != got.Description || !slices.Equal(again.Clone, got.Clone) ||
 		!slices.Equal(again.Relays, got.Relays) || !slices.EqualFunc(again.Tags, got.Tags, slices.Equal) {
 		t.Fatalf("unchanged metadata = %+v, %v", again, err)
@@ -82,7 +83,7 @@ func TestEditClearRelays(t *testing.T) {
 	t.Setenv("GIT_EDITOR", `sh -c 'printf "%s" "$METADATA_REPLACEMENT" > "$1"' editor`)
 	t.Setenv("METADATA_REPLACEMENT", emptyDocument)
 	initial := nip34.Repository{Relays: []string{"wss://old.example"}}
-	got, err := Edit(t.Context(), initial)
+	got, err := edit(t, initial)
 	if err != nil || len(got.Relays) != 0 {
 		t.Fatalf("edited relays = %v, %v", got.Relays, err)
 	}
@@ -106,7 +107,7 @@ func TestEditInvalidMetadata(t *testing.T) {
 			t.Setenv("GIT_EDITOR", `sh -c 'printf "%s" "$METADATA_REPLACEMENT" > "$1"' editor`)
 			t.Setenv("METADATA_REPLACEMENT", tc.content)
 
-			_, err := Edit(t.Context(), nip34.Repository{})
+			_, err := edit(t, nip34.Repository{})
 			files, globErr := filepath.Glob(filepath.Join(dir, "git-nostr.dev-*.toml"))
 			if globErr != nil || len(files) != 1 {
 				t.Fatalf("saved files = %v, %v", files, globErr)
@@ -124,7 +125,7 @@ func TestEditInvalidMetadata(t *testing.T) {
 
 func TestEditEditorFailure(t *testing.T) {
 	t.Setenv("GIT_EDITOR", "false")
-	if _, err := Edit(t.Context(), nip34.Repository{}); err == nil || !strings.Contains(err.Error(), "run Git editor") {
+	if _, err := edit(t, nip34.Repository{}); err == nil || !strings.Contains(err.Error(), "run Git editor") {
 		t.Fatalf("Edit returned %v, want editor failure", err)
 	}
 }
@@ -132,14 +133,14 @@ func TestEditEditorFailure(t *testing.T) {
 func TestEditUpstream(t *testing.T) {
 	initial := nip34.Repository{Event: nostr.Event{Tags: nostr.Tags{{"u", "https://old.example/repo", "wss://relay.example"}, {"custom", "value"}}}}
 	t.Setenv("GIT_EDITOR", ":")
-	got, err := Edit(t.Context(), initial)
+	got, err := edit(t, initial)
 	if err != nil || !slices.EqualFunc(got.Tags, initial.Tags, slices.Equal) {
 		t.Fatalf("unchanged upstream = %v, %v", got.Tags, err)
 	}
 	t.Setenv("GIT_EDITOR", `sh -c 'printf "%s" "$METADATA_REPLACEMENT" > "$1"' editor`)
 	for _, value := range []string{"https://new.example/repo", ""} {
 		t.Setenv("METADATA_REPLACEMENT", strings.Replace(emptyDocument, `upstream = ""`, `upstream = "`+value+`"`, 1))
-		got, err := Edit(t.Context(), initial)
+		got, err := edit(t, initial)
 		want := nostr.Tags{{"custom", "value"}}
 		if value != "" {
 			want = append(want, nostr.Tag{"u", value})
@@ -154,9 +155,18 @@ func TestEditUpstreamVerbatim(t *testing.T) {
 	const target = "nostr://npub1purple8xs539qf6w60tcvav3dqmxc6suhhquctdm944qa9zvmv4s9majf8/relay.example/git-nostr"
 	t.Setenv("GIT_EDITOR", `sh -c 'printf "%s" "$METADATA_REPLACEMENT" > "$1"' editor`)
 	t.Setenv("METADATA_REPLACEMENT", strings.Replace(emptyDocument, `upstream = ""`, `upstream = "`+target+`"`, 1))
-	got, err := Edit(t.Context(), nip34.Repository{})
+	got, err := edit(t, nip34.Repository{})
 	want := nostr.Tag{"u", target}
 	if err != nil || !slices.Equal(got.Tags.Find("u"), want) {
 		t.Fatalf("upstream = %v, %v; want %v", got.Tags, err, want)
 	}
+}
+
+func edit(t *testing.T, initial nip34.Repository) (nip34.Repository, error) {
+	t.Helper()
+	repo, err := walter.At(t.TempDir(), walter.Options{Interactive: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Edit(t.Context(), repo, initial)
 }

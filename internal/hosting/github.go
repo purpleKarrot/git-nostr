@@ -13,8 +13,7 @@ import (
 	"net/url"
 	"time"
 
-	"git-nostr.dev/internal/git"
-
+	"chorse.dev/walter"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/github"
 )
@@ -148,7 +147,7 @@ func githubLogin(ctx context.Context, client *http.Client, token string) (string
 }
 
 func githubAccessToken(ctx context.Context) (string, error) {
-	saved, err := git.LookupCredential(ctx, githubCredentialURL, githubClientID)
+	saved, err := walter.LookupCredential(ctx, githubCredentialURL, githubClientID)
 	if err != nil {
 		return "", fmt.Errorf("read GitHub login, run git nostr login github: %w", err)
 	}
@@ -218,7 +217,7 @@ func saveGitHubToken(ctx context.Context, token githubToken) error {
 	if err != nil {
 		return err
 	}
-	return git.SaveCredential(ctx, githubCredentialURL, githubClientID, string(data))
+	return walter.SaveCredential(ctx, githubCredentialURL, githubClientID, string(data))
 }
 
 func newGitHubHTTPClient() *http.Client {

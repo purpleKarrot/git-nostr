@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"strings"
 
-	"git-nostr.dev/internal/git"
+	"chorse.dev/walter"
 )
 
 func fetchObjects(ctx context.Context, t *transport, requests []string) error {
@@ -21,23 +21,23 @@ func fetchObjects(ctx context.Context, t *transport, requests []string) error {
 		panic("fetch requested before endpoint selection")
 	}
 	if t.cloning && t.source.Upstream != "" {
-		if err := restoreUpstream(ctx, t.source.Upstream); err != nil {
+		if err := restoreUpstream(ctx, t.repo, t.source.Upstream); err != nil {
 			return fmt.Errorf("restore upstream remote: %w", err)
 		}
 	}
 	if tip != "" {
-		if err := git.FetchPullRequestTip(ctx, tip, t.source.Clone, t.output); err != nil {
+		if err := t.repo.FetchCommit(ctx, tip, t.source.Clone, t.output); err != nil {
 			return err
 		}
-	} else if err := git.FetchNetworkObjects(ctx, t.endpoint, ids, t.output); err != nil {
+	} else if err := t.repo.FetchObjects(ctx, t.endpoint, ids, t.output); err != nil {
 		return fmt.Errorf("fetch from %s: %w", t.endpoint, err)
 	}
 	_, err := fmt.Fprintln(t.out)
 	return err
 }
 
-func restoreUpstream(ctx context.Context, upstream string) error {
-	urls, err := git.ConfigGetAll(ctx, "remote.upstream.url")
+func restoreUpstream(ctx context.Context, repo *walter.Repository, upstream string) error {
+	urls, err := repo.ConfigGetAll(ctx, "remote.upstream.url")
 	if err != nil {
 		return err
 	}
@@ -49,7 +49,7 @@ func restoreUpstream(ctx context.Context, upstream string) error {
 	if len(urls) != 0 {
 		return nil
 	}
-	return git.AddRemote(ctx, "", "upstream", upstream)
+	return repo.AddRemote(ctx, "upstream", upstream)
 }
 
 func fetchObjectIDs(requests []string, tip string) []string {

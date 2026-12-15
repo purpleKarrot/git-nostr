@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"unicode/utf8"
 
 	"git-nostr.dev/internal/relay"
 
@@ -18,6 +19,11 @@ import (
 func PatchSeries(ctx context.Context, signer nostr.Signer, target nip34.Repository, client relay.Client, patches []string) (string, error) {
 	if len(patches) == 0 {
 		panic("empty patch series")
+	}
+	for i, patch := range patches {
+		if !utf8.ValidString(patch) {
+			return "", fmt.Errorf("patch %d contains invalid UTF-8", i+1)
+		}
 	}
 	publisher := client.WithRelays(target.Relays)
 	var last nostr.Event

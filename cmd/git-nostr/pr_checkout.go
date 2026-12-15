@@ -6,11 +6,12 @@ import (
 	"errors"
 	"fmt"
 
+	"chorse.dev/walter"
 	"github.com/spf13/cobra"
 
-	"git-nostr.dev/internal/git"
 	"git-nostr.dev/internal/relay"
 	"git-nostr.dev/internal/resolve"
+	"git-nostr.dev/internal/settings"
 )
 
 var prCheckoutCmd = &cobra.Command{
@@ -34,14 +35,14 @@ var prCheckoutCmd = &cobra.Command{
 		}
 		return nil
 	},
-	RunE: withClient(prCheckout),
+	RunE: withUntrustedTransport(prCheckout),
 }
 
 func init() {
 	prCheckoutCmd.Flags().String("branch", "", "name the new checkout branch")
 }
 
-func prCheckout(cmd *cobra.Command, args []string, client relay.Client) error {
+func prCheckout(cmd *cobra.Command, args []string, gitRepo *walter.Repository, client relay.Client) error {
 	branch, err := cmd.Flags().GetString("branch")
 	if err != nil {
 		return err
@@ -62,15 +63,15 @@ func prCheckout(cmd *cobra.Command, args []string, client relay.Client) error {
 		}
 	}
 
-	if err := git.FetchPullRequestTip(ctx, revision.Revision.Commit, revision.Revision.CloneURLs, commandOutput(cmd)); err != nil {
+	if err := gitRepo.FetchCommit(ctx, revision.Revision.Commit, revision.Revision.CloneURLs, commandOutput(cmd)); err != nil {
 		return err
 	}
 
-	if err := git.CheckoutNewBranch(ctx, branch, revision.Revision.Commit); err != nil {
+	if err := gitRepo.CheckoutNewBranch(ctx, branch, revision.Revision.Commit); err != nil {
 		return err
 	}
 
-	if err := git.AssociatePullRequest(ctx, branch, nevent); err != nil {
+	if err := settings.AssociatePullRequest(ctx, gitRepo, branch, nevent); err != nil {
 		return fmt.Errorf("checked out %s, but could not associate it with the PR: %w", branch, err)
 	}
 

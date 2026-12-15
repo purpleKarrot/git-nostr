@@ -21,6 +21,11 @@ import (
 // URLPrefix is the prefix of a Nostr Git URL.
 const URLPrefix = "nostr://"
 
+// IsNostrURL reports whether a URL explicitly selects the Nostr remote helper.
+func IsNostrURL(endpoint string) bool {
+	return strings.HasPrefix(endpoint, URLPrefix) || strings.HasPrefix(endpoint, "nostr::")
+}
+
 // ResolveURL converts a nostr:// repository URL to its NIP-34
 // announcement address and relay hints. It accepts:
 //

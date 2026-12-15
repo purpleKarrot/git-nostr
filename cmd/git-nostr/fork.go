@@ -10,10 +10,10 @@ import (
 	"slices"
 	"strings"
 
+	"chorse.dev/walter"
 	"fiatjaf.com/nostr"
 	"github.com/spf13/cobra"
 
-	"git-nostr.dev/internal/git"
 	"git-nostr.dev/internal/hosting"
 	"git-nostr.dev/internal/metadata"
 	"git-nostr.dev/internal/publish"
@@ -36,7 +36,7 @@ func init() {
 	mainCmd.AddCommand(forkCmd)
 }
 
-func fork(cmd *cobra.Command, args []string, client relay.Client) error {
+func fork(cmd *cobra.Command, args []string, gitRepo *walter.Repository, client relay.Client) error {
 	if len(client.URLs()) == 0 {
 		return errors.New("configure at least one relay with nostr.relay")
 	}
@@ -59,7 +59,7 @@ func fork(cmd *cobra.Command, args []string, client relay.Client) error {
 	ctx := cmd.Context()
 	out := cmd.OutOrStdout()
 
-	remotes, err := git.Remotes(ctx, "")
+	remotes, err := gitRepo.Remotes(ctx)
 	if err != nil {
 		return err
 	}
@@ -68,7 +68,7 @@ func fork(cmd *cobra.Command, args []string, client relay.Client) error {
 		return errors.New("git nostr fork requires an origin remote")
 	}
 
-	origin, err := git.RemoteURL(ctx, "", "origin")
+	origin, err := gitRepo.RemoteURL(ctx, "origin")
 	if err != nil {
 		return err
 	}
@@ -76,7 +76,7 @@ func fork(cmd *cobra.Command, args []string, client relay.Client) error {
 	configured := slices.Contains(remotes, "upstream")
 	source := origin
 	if configured {
-		source, err = git.RemoteURL(ctx, "", "upstream")
+		source, err = gitRepo.RemoteURL(ctx, "upstream")
 		if err != nil {
 			return err
 		}
@@ -120,7 +120,7 @@ func fork(cmd *cobra.Command, args []string, client relay.Client) error {
 		if configured {
 			return errors.New("cannot create a fork while upstream is already configured")
 		}
-		provider, err = hosting.Resolve(ctx, override, signer, client)
+		provider, err = hosting.Resolve(ctx, gitRepo, override, signer, client)
 		if err != nil {
 			return err
 		}
@@ -146,7 +146,7 @@ func fork(cmd *cobra.Command, args []string, client relay.Client) error {
 
 	draft := repo
 	if interactive {
-		draft, err = metadata.Edit(ctx, repo)
+		draft, err = editMetadata(cmd, gitRepo, repo)
 		if err != nil {
 			return err
 		}
@@ -155,12 +155,12 @@ func fork(cmd *cobra.Command, args []string, client relay.Client) error {
 	var branch string
 	if creating {
 		pushURL := provider.PushURL(name)
-		branch, err = seedFork(ctx, provider, name, pushURL, commandOutput(cmd))
+		branch, err = seedFork(ctx, gitRepo, provider, name, pushURL, commandOutput(cmd))
 		if err != nil {
 			return err
 		}
 		if fetchURL := repo.Clone[0]; fetchURL != pushURL {
-			if err := git.SetPushInsteadOf(ctx, []string{fetchURL}, pushURL); err != nil {
+			if err := gitRepo.SetPushInsteadOf(ctx, []string{fetchURL}, pushURL); err != nil {
 				return fmt.Errorf("seeded hosted fork at %s but could not configure push: %w", fetchURL, err)
 			}
 		}
@@ -176,7 +176,7 @@ func fork(cmd *cobra.Command, args []string, client relay.Client) error {
 	}
 
 	if !configured {
-		if err := configureRemotes(ctx, forkURL); err != nil {
+		if err := configureRemotes(ctx, gitRepo, forkURL); err != nil {
 			return err
 		}
 	}
@@ -190,8 +190,8 @@ func fork(cmd *cobra.Command, args []string, client relay.Client) error {
 	return nil
 }
 
-func seedFork(ctx context.Context, provider hosting.Provider, id, gitURL string, options git.OutputOptions) (string, error) {
-	ref, tip, err := git.FetchDefaultBranch(ctx, "origin", options)
+func seedFork(ctx context.Context, gitRepo *walter.Repository, provider hosting.Provider, id, gitURL string, options walter.OutputOptions) (string, error) {
+	ref, tip, err := gitRepo.FetchDefaultBranch(ctx, "origin", options)
 	if err != nil {
 		return "", err
 	}
@@ -201,21 +201,21 @@ func seedFork(ctx context.Context, provider hosting.Provider, id, gitURL string,
 		return "", err
 	}
 
-	if err := git.PushBranch(ctx, gitURL, tip, ref, options); err != nil {
+	if err := gitRepo.PushBranch(ctx, gitURL, tip, ref, options); err != nil {
 		return "", fmt.Errorf("created hosted fork at %s but could not seed %s: %w", gitURL, branch, err)
 	}
 
 	return branch, nil
 }
 
-func configureRemotes(ctx context.Context, forkURL string) error {
-	if err := git.RenameRemote(ctx, "", "origin", "upstream"); err != nil {
+func configureRemotes(ctx context.Context, gitRepo *walter.Repository, forkURL string) error {
+	if err := gitRepo.RenameRemote(ctx, "origin", "upstream"); err != nil {
 		return fmt.Errorf("fork announced at %s; rename origin to upstream: %w", forkURL, err)
 	}
-	if err := git.AddRemote(ctx, "", "origin", forkURL); err != nil {
+	if err := gitRepo.AddRemote(ctx, "origin", forkURL); err != nil {
 		return fmt.Errorf("fork announced at %s; add origin: %w", forkURL, err)
 	}
-	if err := git.ConfigSet(ctx, "remote.pushDefault", "origin"); err != nil {
+	if err := gitRepo.ConfigSet(ctx, "remote.pushDefault", "origin"); err != nil {
 		return fmt.Errorf("fork announced at %s; set default push remote: %w", forkURL, err)
 	}
 	return nil

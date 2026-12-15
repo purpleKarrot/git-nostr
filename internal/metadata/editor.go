@@ -10,12 +10,12 @@ import (
 	"os"
 	"slices"
 
-	"git-nostr.dev/internal/git"
-	"git-nostr.dev/internal/relay"
-
+	"chorse.dev/walter"
 	"fiatjaf.com/nostr"
 	"fiatjaf.com/nostr/nip34"
 	"github.com/BurntSushi/toml"
+
+	"git-nostr.dev/internal/relay"
 )
 
 type document struct {
@@ -40,7 +40,7 @@ const editorInstructions = `# Keep all seven keys. Use "" to clear text and [] t
 // a draft with the edited values. It preserves the repository ID and unrelated
 // announcement tags. If validation fails, the error gives the path to the
 // saved edit.
-func Edit(ctx context.Context, initial nip34.Repository) (nip34.Repository, error) {
+func Edit(ctx context.Context, repo *walter.Repository, initial nip34.Repository) (nip34.Repository, error) {
 	file, err := os.CreateTemp("", "git-nostr.dev-*.toml")
 	if err != nil {
 		return nip34.Repository{}, err
@@ -62,8 +62,8 @@ func Edit(ctx context.Context, initial nip34.Repository) (nip34.Repository, erro
 		return nip34.Repository{}, fmt.Errorf("write repository metadata: %w", err)
 	}
 
-	if err := git.EditFile(ctx, path); err != nil {
-		return nip34.Repository{}, err
+	if err := repo.EditFile(ctx, path); err != nil {
+		return nip34.Repository{}, fmt.Errorf("run Git editor: %w", err)
 	}
 
 	after, err := readDocument(path)

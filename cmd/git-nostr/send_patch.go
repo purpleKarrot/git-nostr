@@ -5,11 +5,12 @@ package main
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
+	"chorse.dev/walter"
 	"github.com/spf13/cobra"
 
-	"git-nostr.dev/internal/git"
 	"git-nostr.dev/internal/publish"
 	"git-nostr.dev/internal/relay"
 	"git-nostr.dev/internal/resolve"
@@ -30,7 +31,7 @@ func init() {
 
 func normalizePatchCount(args []string) []string {
 	n := len(args)
-	if n < 2 || !git.IsPatchCount(args[n-1]) {
+	if n < 2 || !isPatchCount(args[n-1]) {
 		return args
 	}
 	// Root output flags may precede the subcommand.
@@ -49,20 +50,26 @@ func normalizePatchCount(args []string) []string {
 	return args
 }
 
-func sendPatch(cmd *cobra.Command, args []string, client relay.Client) error {
+func isPatchCount(arg string) bool {
+	number, ok := strings.CutPrefix(arg, "-")
+	_, err := strconv.ParseUint(number, 10, 32)
+	return ok && err == nil
+}
+
+func sendPatch(cmd *cobra.Command, args []string, gitRepo *walter.Repository, client relay.Client) error {
 	destination, err := cmd.Flags().GetString("target")
 	if err != nil {
 		return err
 	}
 
 	ctx := cmd.Context()
-	patches, err := git.FormatPatches(ctx, args[0])
+	patches, err := gitRepo.FormatPatches(ctx, args[0])
 	if err != nil {
 		return err
 	}
 
 	lookup := destination
-	if url, found, err := git.LookupRemoteURL(ctx, destination); err != nil {
+	if url, found, err := gitRepo.LookupRemoteURL(ctx, destination); err != nil {
 		return err
 	} else if found {
 		lookup = url

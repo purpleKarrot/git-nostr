@@ -8,12 +8,19 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"chorse.dev/walter"
 )
 
 // TestRelays verifies global Git relay loading.
 func TestRelays(t *testing.T) {
 	ctx := context.Background()
-	config := filepath.Join(t.TempDir(), "gitconfig")
+	dir := t.TempDir()
+	config := filepath.Join(dir, "gitconfig")
+	repo, err := walter.At(dir, walter.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("GIT_CONFIG_GLOBAL", config)
 	want := []string{"wss://relay.example", "ws://localhost:8080"}
 	for _, tc := range []struct {
@@ -29,7 +36,7 @@ func TestRelays(t *testing.T) {
 		if err := os.WriteFile(config, []byte(tc.config), 0600); err != nil {
 			t.Fatal(err)
 		}
-		got, err := Relays(ctx)
+		got, err := Relays(ctx, repo)
 		if (err != nil) != tc.bad || !reflect.DeepEqual(got, tc.want) {
 			t.Fatalf("Relays for %q = %v, %v; want %v", tc.config, got, err, tc.want)
 		}

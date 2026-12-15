@@ -1,3 +1,5 @@
+chorse.dev/walter v0.0.0-20261215131845-17a8cfc65652 h1:zRstc0nS6DKVrnNlL6/TmFgoIHOa7QBjVMy95gHK2wY=
+chorse.dev/walter v0.0.0-20261215131845-17a8cfc65652/go.mod h1:vzN1+zfrpg1j0qt3KXNHpkgp3MCxjAgKT9cCRbUUJOg=
 fiatjaf.com/nostr v0.0.0-20261109232600-26892fc52a80 h1:cABY7qm7K9keyXHvu6LULSbCb7FRf21JiT8SdbRUKFw=
 fiatjaf.com/nostr v0.0.0-20261109232600-26892fc52a80/go.mod h1:b1EIUDnd133Ie8Pg8O/biaKdFyCMz28aD4n64g1GqvM=
 github.com/BurntSushi/toml v1.6.0 h1:dRaEfpa2VI55EwlIW72hMRHdWouJeRF7TPYhI+AUQjk=

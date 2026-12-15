@@ -3,9 +3,9 @@
 package main
 
 import (
+	"chorse.dev/walter"
 	"github.com/spf13/cobra"
 
-	"git-nostr.dev/internal/git"
 	"git-nostr.dev/internal/relay"
 	"git-nostr.dev/internal/resolve"
 )
@@ -21,7 +21,7 @@ func init() {
 	mainCmd.AddCommand(amCmd)
 }
 
-func am(cmd *cobra.Command, args []string, client relay.Client) error {
+func am(cmd *cobra.Command, args []string, gitRepo *walter.Repository, client relay.Client) error {
 	ctx := cmd.Context()
 
 	patches, err := resolve.PatchSeries(ctx, args[0], client)
@@ -29,5 +29,5 @@ func am(cmd *cobra.Command, args []string, client relay.Client) error {
 		return err
 	}
 
-	return git.ApplyPatches(ctx, patches, commandOutput(cmd))
+	return gitRepo.ApplyPatches(ctx, patches, commandOutput(cmd))
 }

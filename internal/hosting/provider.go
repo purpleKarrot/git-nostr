@@ -7,11 +7,11 @@ import (
 	"errors"
 	"fmt"
 
-	"git-nostr.dev/internal/git"
-	"git-nostr.dev/internal/relay"
-
+	"chorse.dev/walter"
 	"fiatjaf.com/nostr"
 	"fiatjaf.com/nostr/nip34"
+
+	"git-nostr.dev/internal/relay"
 )
 
 // Provider prepares repository announcements and provisions hosted Git repositories.
@@ -55,11 +55,11 @@ func (p Provider) Provision(ctx context.Context, id, initialBranch string) error
 }
 
 // Resolve selects the host from the override or the nostr.hosting Git setting.
-func Resolve(ctx context.Context, override string, _ nostr.Signer, client relay.Client) (Provider, error) {
+func Resolve(ctx context.Context, repo *walter.Repository, override string, _ nostr.Signer, client relay.Client) (Provider, error) {
 	host := override
 	if host == "" {
 		var err error
-		host, err = git.ConfigGet(ctx, "nostr.hosting")
+		host, err = repo.ConfigGet(ctx, "nostr.hosting")
 		if err != nil {
 			return Provider{}, fmt.Errorf("read Git setting nostr.hosting: %w", err)
 		}

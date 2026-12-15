@@ -3,6 +3,7 @@ module git-nostr.dev
 go 1.27
 
 require (
+	chorse.dev/walter v0.0.0-20261215131845-17a8cfc65652
 	fiatjaf.com/nostr v0.0.0-20261109232600-26892fc52a80
 	github.com/BurntSushi/toml v1.6.0
 	github.com/coder/websocket v1.8.15

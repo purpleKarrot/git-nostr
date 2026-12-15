@@ -6,9 +6,9 @@ import (
 	"errors"
 	"fmt"
 
+	"chorse.dev/walter"
 	"github.com/spf13/cobra"
 
-	"git-nostr.dev/internal/git"
 	"git-nostr.dev/internal/relay"
 	"git-nostr.dev/internal/resolve"
 	"git-nostr.dev/repository"
@@ -24,7 +24,7 @@ var setPushURLCmd = &cobra.Command{
 		if args[0] == "" {
 			return errors.New("push URL is required")
 		}
-		if git.IsNostrURL(args[0]) {
+		if repository.IsNostrURL(args[0]) {
 			return errors.New("push URL cannot invoke the Nostr remote helper")
 		}
 		return nil
@@ -36,10 +36,10 @@ func init() {
 	mainCmd.AddCommand(setPushURLCmd)
 }
 
-func setPushURL(cmd *cobra.Command, args []string, client relay.Client) error {
+func setPushURL(cmd *cobra.Command, args []string, gitRepo *walter.Repository, client relay.Client) error {
 	ctx := cmd.Context()
 	push := args[0]
-	origin, err := git.RemoteURL(ctx, "", "origin")
+	origin, err := gitRepo.RemoteURL(ctx, "origin")
 	if err != nil {
 		return fmt.Errorf("read origin: %w", err)
 	}
@@ -57,8 +57,8 @@ func setPushURL(cmd *cobra.Command, args []string, client relay.Client) error {
 	if len(repo.Clone) == 0 {
 		return errors.New("repository has no clone URLs")
 	}
-	if err := git.SetPushInsteadOf(ctx, repo.Clone, push); err != nil {
+	if err := gitRepo.SetPushInsteadOf(ctx, repo.Clone, push); err != nil {
 		return err
 	}
-	return git.ConfigUnsetAll(ctx, "remote.origin.pushurl")
+	return gitRepo.ConfigUnsetAll(ctx, "remote.origin.pushurl")
 }

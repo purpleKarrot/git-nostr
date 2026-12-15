@@ -9,7 +9,8 @@ import (
 	"io"
 	"strings"
 
-	"git-nostr.dev/internal/git"
+	"chorse.dev/walter"
+
 	"git-nostr.dev/internal/resolve"
 )
 
@@ -28,7 +29,7 @@ func (t *transport) list(ctx context.Context) error {
 		_, err := fmt.Fprintf(t.out, "%s HEAD\n\n", t.source.Commit)
 		return err
 	}
-	endpoint, refs, err := discoverRemoteRefs(ctx, t.source.Clone)
+	endpoint, refs, err := discoverRemoteRefs(ctx, t.repo, t.source.Clone)
 	if err != nil {
 		return err
 	}
@@ -36,10 +37,10 @@ func (t *transport) list(ctx context.Context) error {
 	return writeRemoteRefs(t.out, refs)
 }
 
-func discoverRemoteRefs(ctx context.Context, endpoints []string) (string, []git.RemoteRef, error) {
+func discoverRemoteRefs(ctx context.Context, repo *walter.Repository, endpoints []string) (string, []walter.RemoteRef, error) {
 	var failures []error
 	for _, endpoint := range endpoints {
-		refs, err := git.RemoteRefs(ctx, endpoint)
+		refs, err := repo.RemoteRefs(ctx, endpoint)
 		if err == nil {
 			return endpoint, refs, nil
 		}
@@ -51,7 +52,7 @@ func discoverRemoteRefs(ctx context.Context, endpoints []string) (string, []git.
 	return "", nil, errors.New("announcement has no Git endpoint")
 }
 
-func writeRemoteRefs(out io.Writer, refs []git.RemoteRef) error {
+func writeRemoteRefs(out io.Writer, refs []walter.RemoteRef) error {
 	symbolicRefs := make(map[string]bool)
 	for _, ref := range refs {
 		if symbolicRefs[ref.Name] || strings.HasSuffix(ref.Name, "^{}") {
