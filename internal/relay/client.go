@@ -43,8 +43,11 @@ type client struct {
 }
 
 // NewClient uses the caller's pool. The initial relay selection may be empty.
-// log receives non-fatal relay diagnostics; nil suppresses them.
+// log may receive concurrent diagnostics, including after Fetch returns. Nil suppresses them.
 func NewClient(pool *nostr.Pool, relays []string, log func(string, ...any)) Client {
+	if log == nil {
+		log = func(string, ...any) {}
+	}
 	return &client{pool: pool, urls: relayURLs(relays), log: log}
 }
 
@@ -68,12 +71,22 @@ func (c *client) URLs() []string {
 
 // Fetch collects the pool's deduplicated results.
 func (c *client) Fetch(ctx context.Context, filter nostr.Filter) ([]nostr.Event, error) {
+	c.log("querying %v\n", c.urls)
+	results, closed := c.pool.FetchManyNotifyClosed(ctx, c.urls, filter, nostr.SubscriptionOptions{})
+	go func() {
+		for rejection := range closed {
+			if !rejection.HandledAuth {
+				c.log("%s CLOSED: %s\n", rejection.Relay.URL, rejection.Reason)
+			}
+		}
+	}()
 	var events []nostr.Event
-	for result := range c.pool.FetchMany(ctx, c.urls, filter, nostr.SubscriptionOptions{}) {
+	for result := range results {
 		if result.CheckID() {
 			events = append(events, result.Event)
 		}
 	}
+	c.log("verified events received: %d\n", len(events))
 	if len(events) == 0 {
 		return nil, ctx.Err()
 	}
@@ -82,9 +95,11 @@ func (c *client) Fetch(ctx context.Context, filter nostr.Filter) ([]nostr.Event,
 
 // FetchEvent verifies the first result returned by the pool.
 func (c *client) FetchEvent(ctx context.Context, id nostr.ID) (nostr.Event, error) {
+	c.log("querying %v for %s\n", c.urls, id.Hex())
 	filter := nostr.Filter{IDs: []nostr.ID{id}}
 	result := c.pool.QuerySingle(ctx, c.urls, filter, nostr.SubscriptionOptions{})
 	if result != nil && result.CheckID() {
+		c.log("received event from %s\n", result.Relay.URL)
 		return result.Event, nil
 	}
 	if err := ctx.Err(); err != nil {
@@ -103,7 +118,8 @@ func (c *client) Publish(ctx context.Context, signer nostr.Signer, event nostr.E
 	for result := range c.pool.PublishMany(ctx, c.urls, event) {
 		if result.Error == nil {
 			accepted = append(accepted, result.RelayURL)
-		} else if c.log != nil {
+			c.log("publish %s: accepted\n", result.RelayURL)
+		} else {
 			c.log("publish %s: %v\n", result.RelayURL, result.Error)
 		}
 	}

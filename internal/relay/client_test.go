@@ -3,11 +3,13 @@
 package relay
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"fiatjaf.com/nostr"
 	"fiatjaf.com/nostr/keyer"
@@ -29,7 +31,7 @@ func TestSelection(t *testing.T) {
 	}
 }
 
-// TestRelayOutcomes checks ID validation and publication acknowledgements.
+// TestRelayOutcomes checks ID validation, query rejections and publication acknowledgements.
 func TestRelayOutcomes(t *testing.T) {
 	pool := nostr.NewPool()
 	defer pool.Close("test finished")
@@ -40,13 +42,22 @@ func TestRelayOutcomes(t *testing.T) {
 	badID := event
 	badID.ID[0] ^= 1
 	healthy := serveRelay(t, badID, event)
-	unavailable := httptest.NewServer(http.NotFoundHandler())
-	defer unavailable.Close()
-	failed := NewClient(pool, []string{"ws" + strings.TrimPrefix(unavailable.URL, "http")}, t.Logf)
+	rejected := serveRelay(t)
+	rejection := make(chan struct{}, 1)
+	failed := NewClient(pool, []string{rejected}, func(format string, args ...any) {
+		if strings.Contains(fmt.Sprintf(format, args...), rejected+" CLOSED: blocked: test") {
+			rejection <- struct{}{}
+		}
+	})
 	client := failed.WithRelays([]string{healthy})
 	ctx := t.Context()
 	if events, err := client.Fetch(ctx, nostr.Filter{}); err != nil || len(events) != 1 || events[0].ID != event.ID {
 		t.Fatalf("verified events = %v, %v", events, err)
+	}
+	select {
+	case <-rejection:
+	case <-time.After(time.Second):
+		t.Fatal("missing relay rejection")
 	}
 	if _, err := client.FetchEvent(ctx, badID.ID); err == nil {
 		t.Fatal("accepted an invalid ID")
@@ -60,7 +71,7 @@ func TestRelayOutcomes(t *testing.T) {
 	}
 }
 
-// serveRelay acknowledges publications and sends the supplied history.
+// serveRelay serves the supplied history or rejects requests when no history is supplied.
 func serveRelay(t *testing.T, history ...nostr.Event) string {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -82,6 +93,11 @@ func serveRelay(t *testing.T, history ...nostr.Event) string {
 			}
 			switch msg := message.(type) {
 			case *nostr.ReqEnvelope:
+				if history == nil {
+					closed := nostr.ClosedEnvelope{SubscriptionID: msg.SubscriptionID, Reason: "blocked: test"}
+					_ = conn.Write(ctx, websocket.MessageText, []byte(closed.String()))
+					continue
+				}
 				for _, event := range history {
 					reply := nostr.EventEnvelope{SubscriptionID: &msg.SubscriptionID, Event: event}
 					data, err := reply.MarshalJSON()
@@ -96,7 +112,7 @@ func serveRelay(t *testing.T, history ...nostr.Event) string {
 				eose := nostr.EOSEEnvelope{SubscriptionID: msg.SubscriptionID}
 				_ = conn.Write(ctx, websocket.MessageText, []byte(eose.String()))
 			case *nostr.EventEnvelope:
-				ack := nostr.OKEnvelope{EventID: msg.Event.ID, OK: true}
+				ack := nostr.OKEnvelope{EventID: msg.Event.ID, OK: history != nil}
 				_ = conn.Write(ctx, websocket.MessageText, []byte(ack.String()))
 			}
 		}
